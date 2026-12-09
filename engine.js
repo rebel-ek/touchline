@@ -6,7 +6,7 @@
   'use strict';
 
   const PL = 105, PW = 68;          // 경기장 길이·폭(m)
-  const TICK_SEC = 6;               // 한 번의 행동 = 경기 시간 6초
+  const TICK_SEC = 3;               // 한 번의 행동 = 경기 시간 3초
 
   function rngFrom(seed) {
     let a = seed >>> 0;
@@ -45,16 +45,18 @@
     passing: { label: '패스 길이', opts: ['짧게', '섞어서', '길게'] },
     tempo: { label: '공격 템포', opts: ['느리게', '보통', '빠르게'] },
     focus: { label: '공격 방향', opts: ['중앙', '골고루', '측면'] },
+    shooting: { label: '슈팅', opts: ['확실할 때', '보통', '중거리도'] },
+    dribbling: { label: '드리블', opts: ['자제', '보통', '적극'] },
   };
 
   const PRESETS = {
-    '점유 지배형': { formation: '4-3-3', mentality: 3, line: 2, press: 1, width: 2, passing: 0, tempo: 0, focus: 1 },
-    '역습형': { formation: '4-4-2', mentality: 1, line: 0, press: 0, width: 1, passing: 2, tempo: 2, focus: 1 },
-    '전방 압박형': { formation: '4-3-3', mentality: 3, line: 2, press: 2, width: 1, passing: 1, tempo: 2, focus: 0 },
-    '두 줄 수비형': { formation: '5-3-2', mentality: 0, line: 0, press: 0, width: 0, passing: 2, tempo: 1, focus: 1 },
-    '측면 크로스형': { formation: '4-4-2', mentality: 2, line: 1, press: 1, width: 2, passing: 1, tempo: 1, focus: 2 },
-    '균형형': { formation: '4-2-3-1', mentality: 2, line: 1, press: 1, width: 1, passing: 1, tempo: 1, focus: 1 },
-    '윙백 공세형': { formation: '3-5-2', mentality: 3, line: 1, press: 1, width: 2, passing: 1, tempo: 2, focus: 2 },
+    '점유 지배형': { formation: '4-3-3', mentality: 3, line: 2, press: 1, width: 2, passing: 0, tempo: 0, focus: 1, shooting: 0, dribbling: 1 },
+    '역습형': { formation: '4-4-2', mentality: 1, line: 0, press: 0, width: 1, passing: 2, tempo: 2, focus: 1, shooting: 1, dribbling: 2 },
+    '전방 압박형': { formation: '4-3-3', mentality: 3, line: 2, press: 2, width: 1, passing: 1, tempo: 2, focus: 0, shooting: 2, dribbling: 1 },
+    '두 줄 수비형': { formation: '5-3-2', mentality: 0, line: 0, press: 0, width: 0, passing: 2, tempo: 1, focus: 1, shooting: 2, dribbling: 0 },
+    '측면 크로스형': { formation: '4-4-2', mentality: 2, line: 1, press: 1, width: 2, passing: 1, tempo: 1, focus: 2, shooting: 1, dribbling: 1 },
+    '균형형': { formation: '4-2-3-1', mentality: 2, line: 1, press: 1, width: 1, passing: 1, tempo: 1, focus: 1, shooting: 1, dribbling: 1 },
+    '윙백 공세형': { formation: '3-5-2', mentality: 3, line: 1, press: 1, width: 2, passing: 1, tempo: 2, focus: 2, shooting: 1, dribbling: 2 },
   };
 
   const WIDE_ROLES = { LB: 1, RB: 1, LWB: 1, RWB: 1 };
@@ -72,10 +74,10 @@
 
   function makeTeam(name, tactic, side) {
     return {
-      name, side, tactic: Object.assign({}, tactic), stam: 1, subs: 5, windows: 3,
+      name, side, tactic: Object.assign({ shooting: 1, dribbling: 1 }, tactic), stam: 1, subs: 5, windows: 3,
       players: [],
       stats: { goals: 0, shots: 0, onTarget: 0, xg: 0, passes: 0, passOk: 0, poss: 0, through: 0, throughOk: 0,
-        crosses: 0, offsides: 0, pressWins: 0, counters: 0, bigChances: 0 },
+        crosses: 0, offsides: 0, pressWins: 0, counters: 0, bigChances: 0, fouls: 0, yellows: 0, corners: 0, longShots: 0, carries: 0, takeOns: 0 },
       // 상대가 눈으로 관찰할 수 있는 경향(최근 약 10분 가중 평균). 감독 지시값 자체는 아니다.
       obs: { line: null, width: null, winAt: null, longRate: null, wideRate: null, passesPerPoss: null },
     };
@@ -92,6 +94,7 @@
       this.over = false; this.halfTimePending = false;
       this.log = []; this.lastAction = null;
       this.sinceTurnover = 99; this.turnoverOwnHalf = false; this.counterFlag = false;
+      this.dead = 0; this.justReceived = false; this.carryRun = 0;
       this.firstKick = this.rng() < 0.5 ? 0 : 1;
       for (const t of this.teams) this.buildPlayers(t);
       this.kickoff(this.firstKick);
@@ -104,16 +107,19 @@
     buildPlayers(team) {
       const f = FORMATIONS[team.tactic.formation];
       const old = team.players;
-      team.players = f.map(([role, bf, by], i) => {
-        const p = old[i] || {};
+      const adj = (team.tactic.adjust && team.tactic.adjust[team.tactic.formation]) || {};
+      team.players = f.map(([role, bf0, by0], i) => {
+        const p = old[i] || {}, a = role === 'GK' ? null : adj[i];
+        const bf = a ? clamp(bf0 + a[0], 0.12, 0.78) : bf0, by = a ? clamp(by0 + a[1], 0.05, 0.95) : by0;
         return { role, bf, by, x: p.x || 0, y: p.y || 0, px: p.x || 0, py: p.y || 0, st: p.st == null ? 1 : p.st };
       });
     }
 
     setTactic(idx, patch) {
       const t = this.teams[idx];
-      const formChanged = patch.formation && patch.formation !== t.tactic.formation;
+      const formChanged = (patch.formation && patch.formation !== t.tactic.formation) || patch.adjust !== undefined;
       Object.assign(t.tactic, patch);
+      if (t.tactic.shooting == null) t.tactic.shooting = 1; if (t.tactic.dribbling == null) t.tactic.dribbling = 1;
       if (formChanged) this.buildPlayers(t);
     }
 
@@ -156,7 +162,7 @@
       let best = 0, bd = 1e9;
       att.players.forEach((p, i) => { if (p.role === 'GK') return; const d = Math.abs(p.bf - 0.7) + Math.abs(p.by - 0.5); if (d < bd) { bd = d; best = i; } });
       this.carrier = best; att.players[best].x = att.players[best].px = PL / 2; att.players[best].y = att.players[best].py = PW / 2;
-      this.sinceTurnover = 99;
+      this.sinceTurnover = 99; this.dead = 3; this.justReceived = false; this.carryRun = 0;
     }
 
     emit(type, team, text, extra) {
@@ -309,7 +315,7 @@
           const sprint = defending && dist(p.x, p.y, gx, gy) > ballToGoal ? 2.2 : 0;
           const dx = tg[i][0] - p.x, dy = tg[i][1] - p.y, d = Math.hypot(dx, dy);
           if (d < 1e-6) return;
-          const step = Math.min(d * (sprint ? 0.7 : 0.55), 6.5 + 1.8 * p.st + sprint);
+          const step = Math.min(d * (sprint ? 0.45 : 0.33), 3.7 + 1.1 * p.st + sprint * 0.6);
           p.x += dx / d * step; p.y += dy / d * step;
         });
       }
@@ -320,8 +326,8 @@
       let deepest = 1, minY = PW, maxY = 0;
       for (const p of D.players) { if (p.role === 'GK') continue; const [f] = this.toLocal(D, p.x, p.y); if (f < deepest) deepest = f; }
       for (const p of A.players) { if (p.role === 'GK') continue; if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y; }
-      this.observe(D, 'line', deepest * PL, 0.01);
-      this.observe(A, 'width', maxY - minY, 0.01);
+      this.observe(D, 'line', deepest * PL, 0.005);
+      this.observe(A, 'width', maxY - minY, 0.005);
     }
 
     observe(team, key, v, alpha) {
@@ -345,7 +351,7 @@
       this.carrier = best;
       this.ball.x = clamp(X, 1, PL - 1); this.ball.y = clamp(Y, 1, PW - 1);
       const [f] = this.toLocal(t, X, Y);
-      this.sinceTurnover = 0; this.counterFlag = false;
+      this.sinceTurnover = 0; this.counterFlag = false; this.justReceived = false; this.carryRun = 0;
       this.observe(t, 'winAt', f * PL, 0.08);
       this.observe(this.teams[prev], 'passesPerPoss', this.possPasses || 0, 0.08);
       this.possPasses = 0;
@@ -363,15 +369,17 @@
       this.lastAction = null;
       this.movePlayers();
       const ai = this.poss, di = 1 - ai, A = this.teams[ai], D = this.teams[di];
-      A.stats.poss++;
-      this.sinceTurnover++;
-
-      this.decideAndAct(ai, di, A, D);
+      if (this.dead > 0) this.dead--; // 스로인·프리킥·골킥을 준비하는 시간
+      else {
+        A.stats.poss++;
+        this.sinceTurnover++;
+        this.decideAndAct(ai, di, A, D);
+      }
 
       // 체력
       for (const t of this.teams) {
         const tc = t.tactic;
-        let drain = 0.00023 * (1 + 0.45 * tc.press + 0.22 * tc.tempo + 0.13 * Math.max(0, tc.mentality - 2));
+        let drain = 0.000115 * (1 + 0.45 * tc.press + 0.22 * tc.tempo + 0.13 * Math.max(0, tc.mentality - 2));
         if (this.poss !== t.side) drain *= 1.15;
         let wsum = 0, wn = 0; for (const p of t.players) if (p.role !== 'GK') { wsum += workload(p.role, tc); wn++; }
         const norm = wn / wsum; // 팀 평균 소모량은 지시가 같으면 포메이션과 무관하게 같다
@@ -402,11 +410,12 @@
       // 1) 압박에 공을 뺏길 위험
       const ownBallD = 1 - bf;
       const engage = ownBallD < [0.42, 0.62, 1.01][dtc.press];
-      const pressMult = engage ? [0.8, 1.05, 1.5][dtc.press] : 0.6;
+      const pressMult = (engage ? [0.75, 1.1, 1.9][dtc.press] : 0.6) * (1 + 1.0 * clamp((bf - 0.62) / 0.25, 0, 1)); // 골문 앞에서는 더 거칠게 붙는다
       const carrierP = this.pressureAt(di, bx, by, 5, true);
       const holdRisk = [0.85, 1.0, 0.95][tc.tempo];
-      if (rng() < 0.05 * carrierP * pressMult * holdRisk * (1 - 0.3 * stamDiff) * (1 + 0.5 * (1 - A.players[this.carrier].st))) { // 지친 선수는 공을 더 잘 뺏긴다
+      if (rng() < 0.022 * carrierP * pressMult * holdRisk * (1 - 0.3 * stamDiff) * (1 + 0.5 * (1 - A.players[this.carrier].st))) { // 지친 선수는 공을 더 잘 뺏긴다
         this.lastAction = { type: 'tackle', fx: bx, fy: by, tx: bx, ty: by, ok: false };
+        if (this.maybeFoul(ai, di, bx, by)) return;
         this.turnover(di, bx, by, 'press');
         return;
       }
@@ -432,7 +441,7 @@
         if (tc.passing === 0) style = d < 20 ? 0.35 : d > 30 ? -0.45 : 0;
         else if (tc.passing === 2) style = d > 28 ? 0.35 : d < 15 ? -0.15 : 0;
         const longPen = d > 30 ? -0.6 - 0.02 * (d - 30) : 0;
-        const s = sig(3.0 - 0.04 * d - 1.5 * lb - 1.1 * rp + style + longPen + 0.6 * stamDiff + [0.2, 0, -0.12][tc.tempo]);
+        const s = sig(3.7 - 0.04 * d - 1.5 * lb - 1.1 * rp + style + longPen + 0.6 * stamDiff + [0.2, 0, -0.12][tc.tempo]);
         let u = s * V(tf, tyl) - (1 - s) * lossCost((bf + tf) / 2);
         const gain = (tf - bf) * PL;
         u += [0, 0.0007, 0.0016][tc.tempo] * gain;
@@ -452,7 +461,7 @@
         players.forEach((p, i) => {
           if (i === this.carrier || p.role === 'GK') return;
           const [pf, pyl] = this.toLocal(A, p.x, p.y);
-          if (pf < off - 0.05 || pf < bf - 0.02) return;
+          if (pf < off - 0.035 || pf < bf - 0.02) return;
           const run = Math.min(space - 3, 16);
           const tf = Math.min(off + run / PL, 0.86), tyl = clamp(pyl + (0.5 - pyl) * 0.25, 0.12, 0.88);
           const [tx, ty] = this.toWorld(A, tf, tyl);
@@ -464,7 +473,7 @@
             + [-0.15, 0, 0.3][tc.tempo] + (tc.passing === 2 ? 0.15 : 0) + 0.5 * stamDiff);
           const offP = [0.05, 0.11, 0.19][dtc.line];
           let u = s * (1 - offP) * V(tf, tyl) - (1 - s * (1 - offP)) * lossCost((bf + tf) / 2) * 0.6;
-          u += [-0.01, 0, 0.012][tc.tempo];
+          u += [-0.01, 0, 0.012][tc.tempo] - 0.012;
           options.push({ kind: 'through', i, tx, ty, s, u, offP, space });
         });
       }
@@ -486,8 +495,25 @@
         const path = this.pressureAt(di, (bx + tx) / 2, (by + ty) / 2, 7, false) + this.pressureAt(di, tx, ty, 7, false);
         const s = sig(1.0 - 1.0 * this.pressureAt(di, bx, by, 6, true) - 1.1 * path - 0.7 * this.goalSide(di, bx, by, 14) + 0.4 * stamDiff);
         const [tf, tyl] = this.toLocal(A, tx, ty);
-        const u = s * V(tf, tyl) - (1 - s) * lossCost(bf) + [-0.004, 0, 0.004][tc.tempo];
+        const u = s * V(tf, tyl) - (1 - s) * lossCost(bf) + [-0.004, 0, 0.004][tc.tempo] + [-0.012, -0.002, 0.008][tc.dribbling];
         options.push({ kind: 'dribble', tx, ty, s, u });
+      }
+
+      // 4-1) 운반: 수비가 없는 쪽으로 공을 몰고 간다 (실제 축구의 '공 잡고 보기')
+      {
+        let best = null;
+        for (const [df, dy] of [[4.5, 0], [3.5, -4], [3.5, 4], [0, -5], [0, 5], [-3, 0]]) {
+          const [cf, cyl] = [clamp(bf + df / PL, 0.02, 0.95), clamp(byl + dy / PW, 0.04, 0.96)];
+          const [tx, ty] = this.toWorld(A, cf, cyl);
+          if (df > 0 && cf > 0.8) continue;                       // 박스 근처에서는 몰고 들어갈 수 없다(돌파·패스·슈팅뿐)
+          const pr = this.pressureAt(di, tx, ty, 7, false);
+          const gs = df > 0 ? this.goalSide(di, bx, by, 13) * (0.5 + 1.6 * clamp((bf - 0.45) / 0.3, 0, 1)) : 0; // 앞을 막는 수비
+          const s = sig(3.2 - 2.0 * pr - 0.9 * carrierP - 1.1 * gs);
+          const u = s * V(cf, cyl) - (1 - s) * lossCost(bf);
+          if (!best || u > best.u) best = { kind: 'carry', tx, ty, s, u };
+        }
+        best.u += [0.017, 0.011, 0.004][tc.tempo] + (this.justReceived ? 0.008 : 0) - 0.007 * this.carryRun + [-0.004, 0, 0.003][tc.dribbling];
+        options.push(best);
       }
 
       // 5) 슈팅
@@ -495,8 +521,11 @@
       const dGoal = dist(bx, by, gx, gy);
       if (dGoal < 34) {
         const xg = this.shotXg(ai, di, bx, by);
-        const u = xg * (1.5 + 0.3 * ment) + 0.006;
-        options.push({ kind: 'shot', xg, u });
+        const long = dGoal > 18;
+        let u = xg * (1.5 + 0.3 * ment) + 0.006;
+        if (long) u += [-0.03, -0.006, 0.012][tc.shooting];      // 중거리: 지시에 따라 아끼거나 과감하게
+        else if (tc.shooting === 0 && xg < 0.1) u -= 0.012;      // '확실할 때'는 박스 안에서도 더 만든다
+        options.push({ kind: 'shot', xg, u, long });
       }
 
       // 6) 크로스
@@ -505,7 +534,7 @@
         const aN = this.pressureAt(ai, tx, ty, 11, true), dN = this.pressureAt(di, tx, ty, 11, true);
         const pHead = sig(-0.7 + 0.6 * (aN - 0.55 * dN) + (tc.focus === 2 ? 0.3 : 0));
         const xgH = clamp(0.11 * (1 + 0.15 * (aN - dN)), 0.05, 0.2);
-        const u = (pHead * xgH * 1.25 + 0.004) * [0.7, 1, 1.25][tc.width] * (tc.focus === 2 ? 1.2 : tc.focus === 0 ? 0.75 : 1);
+        const u = (pHead * xgH * 1.25 + 0.009) * [0.7, 1, 1.25][tc.width] * (tc.focus === 2 ? 1.2 : tc.focus === 0 ? 0.75 : 1);
         options.push({ kind: 'cross', tx, ty, pHead, xgH, u });
       }
 
@@ -516,6 +545,9 @@
       let r = rng() * tot, pick = options[0];
       for (const o of options) { r -= o.w; if (r <= 0) { pick = o; break; } }
 
+      const wasReceived = this.justReceived; this.justReceived = false;
+      if (pick.kind !== 'carry') this.carryRun = 0;
+      void wasReceived;
       this.execute(pick, ai, di, A, D, bf);
     }
 
@@ -549,7 +581,7 @@
 
     execute(o, ai, di, A, D, bf) {
       const rng = this.rng, bx = this.ball.x, by = this.ball.y;
-      const counterNow = this.sinceTurnover <= 4 && !this.counterFlag && bf > 0.62;
+      const counterNow = this.sinceTurnover <= 8 && !this.counterFlag && bf > 0.62;
       if (counterNow) {
         const [, ] = [0];
         const fromF = 1;
@@ -563,12 +595,19 @@
             A.stats.passOk++;
             this.lastAction = { type: 'pass', fx: bx, fy: by, tx: o.tx, ty: o.ty, ok: true };
             this.ball.x = o.tx; this.ball.y = o.ty; this.carrier = o.i;
-            const p = A.players[o.i]; p.x = o.tx; p.y = o.ty;
+            const p = A.players[o.i]; p.x = o.tx; p.y = o.ty; this.justReceived = true;
           } else {
             const fr = 0.45 + rng() * 0.55;
-            const ix = bx + (o.tx - bx) * fr, iy = by + (o.ty - by) * fr;
-            this.lastAction = { type: 'pass', fx: bx, fy: by, tx: ix, ty: iy, ok: false };
-            this.turnover(di, ix, iy, 'intercept');
+            let ix = bx + (o.tx - bx) * fr, iy = by + (o.ty - by) * fr;
+            const nearLine = Math.min(o.ty, PW - o.ty) < 9;
+            if (rng() < (nearLine ? 0.5 : 0.12)) { // 터치라인 밖으로: 상대 스로인
+              ix = o.tx; iy = o.ty < PW / 2 ? 0.5 : PW - 0.5;
+              this.lastAction = { type: 'pass', fx: bx, fy: by, tx: ix, ty: iy, ok: false };
+              this.turnover(di, ix, iy, 'out'); this.dead = 2; D.stats.throwIns = (D.stats.throwIns || 0) + 1;
+            } else {
+              this.lastAction = { type: 'pass', fx: bx, fy: by, tx: ix, ty: iy, ok: false };
+              this.turnover(di, ix, iy, 'intercept');
+            }
           }
           break;
         }
@@ -580,7 +619,7 @@
             this.lastAction = { type: 'through', fx: bx, fy: by, tx: o.tx, ty: o.ty, ok: false };
             this.emit('offside', ai, `${A.name} 침투 패스 — 오프사이드! (${D.name} 라인 컨트롤)`);
             const [lx, ly] = this.toWorld(D, 0.2, 0.5);
-            this.turnover(di, lx, ly, 'offside');
+            this.turnover(di, lx, ly, 'offside'); this.dead = 2;
           } else if (rng() < o.s) {
             A.stats.throughOk++; A.stats.passOk++;
             this.lastAction = { type: 'through', fx: bx, fy: by, tx: o.tx, ty: o.ty, ok: true };
@@ -610,18 +649,20 @@
           }
           break;
         }
-        case 'dribble': {
+        case 'dribble': case 'carry': {
+          if (o.kind === 'carry') { A.stats.carries++; this.carryRun++; } else A.stats.takeOns++;
           if (rng() < o.s) {
             this.lastAction = { type: 'dribble', fx: bx, fy: by, tx: o.tx, ty: o.ty, ok: true };
             this.ball.x = o.tx; this.ball.y = o.ty;
             const p = A.players[this.carrier]; p.x = o.tx; p.y = o.ty;
           } else {
             this.lastAction = { type: 'tackle', fx: bx, fy: by, tx: bx, ty: by, ok: false };
+            if (this.maybeFoul(ai, di, bx, by)) break;
             this.turnover(di, bx, by, 'press');
           }
           break;
         }
-        case 'shot': this.resolveShot(ai, di, o.xg, bx, by, 'shot', counterNow); break;
+        case 'shot': if (o.long) A.stats.longShots++; this.resolveShot(ai, di, o.xg, bx, by, o.long ? 'long' : 'shot', counterNow); break;
         case 'cross': {
           A.stats.crosses++;
           this.observe(A, 'wideRate', 1, 0.04);
@@ -634,6 +675,7 @@
             this.resolveShot(ai, di, o.xgH, o.tx, o.ty, 'header', counterNow);
           } else {
             this.lastAction.ok = false;
+            if (rng() < 0.4) { this.corner(ai, di); break; } // 수비가 걷어내 코너킥
             const [cx, cy] = this.toWorld(D, 0.14 + rng() * 0.12, 0.3 + rng() * 0.4);
             this.turnover(di, cx, cy, 'clear');
           }
@@ -649,7 +691,7 @@
       if (xg >= 0.3) A.stats.bigChances++;
       if (counter) { A.stats.counters++; this.counterFlag = true; }
       const gx = A.side === 0 ? PL : 0;
-      const tag = (counter ? '역습 ' : '') + (kind === 'header' ? '헤더' : '슈팅');
+      const tag = (counter ? '역습 ' : '') + (kind === 'header' ? '헤더' : kind === 'long' ? '중거리슛' : kind === 'fk' ? '프리킥' : '슈팅');
       const xgTxt = `기대득점 ${xg.toFixed(2)}`;
       const goalY = PW / 2 + (rng() - 0.5) * 6;
       if (rng() < xg) {
@@ -669,8 +711,23 @@
         this.poss = di; this.carrier = gk;
         const [kx, ky] = this.toWorld(D, 0.05, 0.5);
         this.ball.x = kx; this.ball.y = ky; D.players[gk].x = kx; D.players[gk].y = ky;
-        this.sinceTurnover = 0; this.counterFlag = false;
+        this.sinceTurnover = 0; this.counterFlag = false; this.dead = 3; this.justReceived = false; this.carryRun = 0;
       }
+    }
+
+    // 태클이 반칙이 되는 경우: 공격팀이 프리킥으로 이어간다. 골문 근처면 직접 슈팅.
+    maybeFoul(ai, di, bx, by) {
+      const A = this.teams[ai], D = this.teams[di], rng = this.rng;
+      if (rng() >= [0.2, 0.26, 0.33][D.tactic.press]) return false;
+      D.stats.fouls++;
+      const gx = A.side === 0 ? PL : 0, d = dist(bx, by, gx, PW / 2), central = Math.abs(by - PW / 2) < 16;
+      if (rng() < 0.14) { D.stats.yellows++; this.emit('card', di, `${D.name} 거친 태클로 경고`); }
+      this.dead = 3; this.justReceived = false; this.carryRun = 0;
+      if (d < 30 && d > 17 && central && rng() < 0.6) {
+        this.dead = 0;
+        this.resolveShot(ai, di, 0.055 + 0.03 * (30 - d) / 13, bx, by, 'fk', false);
+      }
+      return true;
     }
 
     corner(ai, di) {
@@ -679,7 +736,7 @@
       const pHead = sig(-0.9 + 0.35 * (aN - dN));
       const [cx, cy] = this.toWorld(A, 0.995, rng() < 0.5 ? 0.01 : 0.99);
       const [tx, ty] = this.toWorld(A, 0.93, 0.45 + rng() * 0.1);
-      A.stats.crosses++;
+      A.stats.crosses++; A.stats.corners++;
       if (rng() < pHead) {
         this.ball.x = tx; this.ball.y = ty;
         this.resolveShot(ai, di, 0.07 + 0.01 * (aN - dN + 2), tx, ty, 'header', false);
