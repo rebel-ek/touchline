@@ -1,0 +1,910 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0a1322">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="터치라인">
+<meta name="color-scheme" content="dark">
+<title>터치라인 · 풋볼 체스</title>
+<style>
+  @font-face { font-family: "Bug"; src: url(num.woff2) format("woff2"); font-weight: 700; font-display: swap; }
+  :root {
+    color-scheme: dark;
+    /* 밤 경기장: 남색 바탕, 조명 받은 잔디, 라임 작전선 */
+    --bg: #0a1322; --surface: #131f35; --surface-2: #1c2b47; --line: #2b3d5f;
+    --text: #f2f5fa; --text-2: #b7c3d8; --text-3: #8090ac;
+    --navy: #0c1729; --lime: #a8f20c; --lime-press: #94d800; --amber: #ffc94d;
+    --primary: var(--lime); --primary-weak: rgba(168, 242, 12, .14); --primary-press: var(--lime-press);
+    --home: #4c9aff; --away: #ff4d5e; --good: #3ddc84; --warn: #ffc94d; --danger: #ff6b76;
+    /* 간격(4의 배수) */
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px; --s10: 40px;
+    /* 반경 */
+    --r-xl: 20px; --r-lg: 16px; --r-md: 12px; --r-sm: 8px; --r-pill: 999px;
+    /* 글자 */
+    --fs-xs: 12px; --fs-sm: 13px; --fs-md: 15px; --fs-lg: 17px; --fs-xl: 22px; --fs-2xl: 28px;
+    --num: "Bug", "SF Pro Display", -apple-system, sans-serif;
+    --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+    --shadow: 0 2px 12px rgba(0, 0, 0, .28);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text); font: var(--fs-md)/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif; -webkit-font-smoothing: antialiased; overscroll-behavior: none; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; padding: 0; }
+  button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  button:disabled { opacity: .38; cursor: default; }
+  [hidden] { display: none !important; }
+
+  /* 모든 화면은 스크롤 없이 한 화면에 들어온다 */
+  .view { position: relative; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; max-width: 520px; margin: 0 auto; padding: calc(var(--safe-t) + var(--s3)) var(--s4) calc(var(--safe-b) + var(--s3)); }
+
+  /* 공통 컴포넌트 */
+  .btn { min-height: 48px; padding: 0 var(--s5); border-radius: var(--r-md); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: var(--s2); transition: background .15s, transform .1s; }
+  .btn:active:not(:disabled) { transform: scale(.98); }
+  .btn-primary { background: var(--primary); color: var(--navy); font-weight: 700; }
+  .btn-primary:active:not(:disabled) { background: var(--primary-press); }
+  .btn-brand { background: var(--lime); color: var(--navy); font-weight: 800; }
+  .btn-brand:active:not(:disabled) { background: var(--lime-press); }
+  .btn-secondary { background: var(--primary-weak); color: var(--primary); }
+  .btn-ghost { background: var(--surface-2); color: var(--text-2); }
+  .btn-danger { background: rgba(255, 107, 118, .16); color: var(--danger); }
+  .btn-text { color: var(--text-2); min-height: 44px; font-size: var(--fs-sm); }
+  .btn-block { width: 100%; }
+  .btn-lg { min-height: 56px; font-size: var(--fs-lg); border-radius: var(--r-lg); }
+  .icon-btn { width: 44px; height: 44px; border-radius: var(--r-md); display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }
+  .icon-btn:active { background: var(--surface-2); }
+
+  .card { background: var(--surface); border-radius: var(--r-lg); padding: var(--s5); box-shadow: var(--shadow); }
+  .card + .card { margin-top: var(--s3); }
+  .section-title { font-size: var(--fs-lg); font-weight: 700; margin: 0 0 var(--s3); }
+  .caption { font-size: var(--fs-sm); color: var(--text-3); margin: 0; }
+
+  .bottom-cta { margin-top: auto; padding-top: var(--s3); flex: none; }
+  .bottom-cta > div { display: flex; gap: var(--s2); }
+
+  .topbar { display: flex; align-items: center; gap: var(--s1); min-height: 44px; margin: 0 calc(-1 * var(--s2)) var(--s2); flex: none; }
+  .topbar h1 { font-size: var(--fs-lg); margin: 0; font-weight: 700; }
+
+  /* 세그먼트 */
+  .seg { display: flex; padding: var(--s1); gap: 2px; background: var(--surface-2); border-radius: var(--r-md); }
+  .seg button { flex: 1; min-height: 40px; border-radius: var(--r-sm); font-size: var(--fs-sm); color: var(--text-3); font-weight: 500; white-space: nowrap; padding: 0 2px; }
+  .seg button[aria-checked="true"] { background: var(--text); color: var(--navy); font-weight: 700; }
+  .seg.sm button { min-height: 32px; font-size: var(--fs-xs); }
+
+  .chips { display: flex; flex-wrap: wrap; gap: var(--s2); }
+  .chip { min-height: 36px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; }
+  .chip[aria-pressed="true"] { background: var(--primary-weak); color: var(--primary); font-weight: 700; }
+
+  .field + .field { margin-top: var(--s4); }
+  .field-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--s2); }
+  .field-label { font-size: var(--fs-sm); font-weight: 600; color: var(--text-2); }
+  .field-hint { font-size: var(--fs-xs); color: var(--text-3); margin-top: var(--s1); min-height: 18px; }
+
+  .option-list { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+  .option-list .option { align-items: flex-start; }
+  .option-list .option .radio { margin-top: 2px; }
+  .option { display: flex; align-items: center; gap: var(--s3); text-align: left; padding: var(--s3) var(--s4); border-radius: var(--r-md); background: var(--surface-2); min-height: 56px; }
+  .option b { display: block; font-size: var(--fs-md); }
+  .option small { display: block; font-size: var(--fs-xs); color: var(--text-3); }
+  .option .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+  .option[aria-checked="true"] { background: var(--primary-weak); }
+  .option[aria-checked="true"] .radio { border: 6px solid var(--primary); }
+
+  .more { width: 100%; min-height: 44px; margin-top: var(--s3); border-radius: var(--r-md); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; display: flex; align-items: center; justify-content: center; gap: var(--s1); }
+  .more svg { transition: transform .2s; } .more[aria-expanded="true"] svg { transform: rotate(180deg); }
+
+  /* 첫 화면: 대표 그림 위에 제목, 아래에 전적과 시작 버튼 */
+  #v-home { justify-content: space-between; }
+  .home-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 42% 100%; }
+  #v-home::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, rgba(10, 19, 34, .72) 0%, rgba(10, 19, 34, .1) 34%, rgba(10, 19, 34, 0) 52%, rgba(10, 19, 34, .88) 76%, var(--bg) 100%); }
+  .home-title, .home-bottom { position: relative; z-index: 1; }
+  .home-title { padding: var(--s8) var(--s2) 0; }
+  .home-title h1 { font-size: 52px; line-height: 1.05; margin: 0; font-weight: 900; letter-spacing: -0.04em; }
+  .home-title .sub { margin: var(--s2) 0 0; font-size: var(--fs-lg); font-weight: 700; color: var(--lime); }
+  .home-title .lead { margin: var(--s3) 0 0; font-size: var(--fs-md); color: var(--text-2); line-height: 1.5; }
+  .home-bottom { display: flex; flex-direction: column; gap: var(--s2); }
+  .record { display: flex; align-items: center; justify-content: space-between; gap: var(--s4); padding: var(--s3) var(--s4); border-radius: var(--r-lg); background: rgba(19, 31, 53, .78); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); margin-bottom: var(--s2); }
+  .record .nums { display: flex; gap: var(--s5); }
+  .record .nums span { display: flex; align-items: baseline; gap: var(--s1); font-size: var(--fs-sm); color: var(--text-3); }
+  .record .nums b { font: 700 30px/1 var(--num); color: var(--text); }
+  .recent { display: flex; gap: var(--s1); flex-wrap: nowrap; overflow: hidden; }
+  .recent i { font-style: normal; width: 24px; height: 24px; border-radius: var(--r-sm); font-size: var(--fs-xs); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; color: var(--navy); flex: none; }
+  .recent .W { background: var(--good); } .recent .D { background: var(--text-3); } .recent .L { background: var(--danger); }
+  .row-link { width: 100%; display: flex; align-items: center; gap: var(--s3); text-align: left; min-height: 44px; }
+  .row-link b { display: block; } .row-link small { display: block; color: var(--text-3); font-size: var(--fs-xs); }
+
+  /* 경기 준비: 상대 → 내 전술 → 킥오프가 한 화면에 */
+  #v-setup .card { padding: var(--s4); flex: none; box-shadow: none; }
+  .crest { display: inline-flex; flex: none; width: 36px; height: 41px; }
+  .crest svg { width: 100%; height: 100%; display: block; }
+  .crest.sm { width: 26px; height: 30px; }
+  .fixture { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: var(--s2); }
+  .fixture .side { display: flex; align-items: center; gap: var(--s2); text-align: left; min-height: 64px; border-radius: var(--r-md); padding: var(--s2) var(--s3); min-width: 0; }
+  .fixture .side b { display: block; font-size: 14px; line-height: 1.25; word-break: keep-all; }
+  .fixture .side small { font-size: var(--fs-xs); color: var(--text-3); display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .fixture button.side { background: var(--surface-2); }
+  .fixture .side:first-child { padding-left: 0; }
+  .fixture .vs { font: 700 20px/1 var(--num); color: var(--text-3); align-self: center; }
+  .pick-row { width: 100%; display: flex; align-items: center; gap: var(--s3); text-align: left; min-height: 48px; padding: 0 var(--s3); border-radius: var(--r-md); background: var(--surface-2); }
+  .pick-row .k { font-size: var(--fs-xs); color: var(--text-3); display: block; line-height: 1.3; }
+  .pick-row b { display: block; line-height: 1.3; }
+  .pick-row .d { font-size: var(--fs-xs); color: var(--text-3); flex: 1; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opp-card .seg { margin-top: var(--s3); }
+  #v-setup .tac-card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .card-label { font-size: var(--fs-sm); font-weight: 700; color: var(--text-2); margin: 0 0 var(--s2); }
+  .preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--s2); }
+  .preset-grid button { min-height: 40px; border-radius: var(--r-md); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; letter-spacing: -0.02em; }
+  .preset-grid button[aria-pressed="true"] { background: var(--lime); color: var(--navy); font-weight: 700; }
+  .preset-grid .detail-btn { background: none; box-shadow: inset 0 0 0 1.5px var(--line); color: var(--text); }
+  .quick-form { margin-top: var(--s2); }
+  .quick-form button { font: 700 16px/1 var(--num) !important; letter-spacing: .02em; }
+  .mini-pitch { position: relative; flex: 1 1 auto; min-height: 120px; margin-top: var(--s3); border-radius: var(--r-md); overflow: hidden; background: #2f7d3a url(pitch.jpg) center 70% / 100% auto; box-shadow: inset 0 0 40px rgba(0, 0, 0, .35); }
+  .mini-pitch::before { content: ""; position: absolute; left: 50%; bottom: -2px; width: 46%; height: 22%; transform: translateX(-50%); border: 2px solid rgba(255, 255, 255, .7); }
+  .mini-pitch::after { content: ""; position: absolute; left: 0; right: 0; top: 0; border-top: 2px solid rgba(255, 255, 255, .7); }
+  .mini-pitch i { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; background: #2f7cf6; border: 2px solid #fff; color: #fff; font: 700 11px/20px var(--num); text-align: center; font-style: normal; box-shadow: 0 3px 6px rgba(0, 0, 0, .4); transition: left .25s, top .25s; }
+  .mini-pitch i.gk { border-color: var(--amber); }
+  #v-setup .field-hint { flex: none; }
+  @media (max-height: 620px) { .mini-pitch, #formHint { display: none; } #v-setup .tac-card { flex: none; } .hero p { display: none; } .hero { padding: var(--s4); } }
+
+  /* 선수 교체: 11명의 체력을 보고 고른다 */
+  .sub-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); margin-top: var(--s3); }
+  .sub-grid button { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-md); background: var(--surface-2); text-align: left; }
+  .sub-grid button b { font: 700 17px/1 var(--num); }
+  .sub-grid button .meter { height: 6px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+  .sub-grid button .meter i { display: block; height: 100%; border-radius: 3px; }
+  .sub-grid button .pct { font: 700 15px/1 var(--num); min-width: 34px; text-align: right; }
+  .sub-grid button[aria-pressed="true"] { background: var(--primary-weak); box-shadow: inset 0 0 0 2px var(--lime); }
+  .sub-note { margin: var(--s3) 0 0; font-size: var(--fs-xs); color: var(--text-3); line-height: 1.5; }
+
+  /* 세부 지시: 한 줄에 하나씩 */
+  .drow { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: var(--s2); }
+  .drow + .drow { margin-top: var(--s2); }
+  .drow .field-label { font-size: var(--fs-xs); }
+  .drow .seg button { min-height: 34px; font-size: var(--fs-xs); }
+  .dhint { min-height: 34px; margin-top: var(--s2); font-size: var(--fs-xs); color: var(--text-3); line-height: 1.4; }
+
+  /* 경기 화면: 점수 → 경기장 → 한 줄 해설 → 버튼 4개가 한 화면에 */
+  .scorebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; flex: none; margin: 0 calc(-1 * var(--s2)); }
+  .scorebar .right { justify-self: end; padding-right: var(--s2); }
+  .bug { display: grid; grid-template-columns: auto auto auto auto auto; align-items: center; column-gap: var(--s2); padding: var(--s1) var(--s3); border-radius: var(--r-lg); background: var(--surface); }
+  .bug .num { font: 700 34px/1 var(--num); min-width: 22px; text-align: center; }
+  .bug .names { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: var(--s3); font-size: 11px; color: var(--text-3); line-height: 1.3; }
+  .clock { min-width: 52px; padding: 2px var(--s2); border-radius: var(--r-sm); background: var(--bg); color: var(--lime); font: 700 17px/1.3 var(--num); text-align: center; letter-spacing: .02em; }
+  .clock.word { font: 700 12px/1.7 -apple-system, "Apple SD Gothic Neo", sans-serif; color: var(--amber); letter-spacing: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+  .pill { min-height: 36px; min-width: 52px; padding: 0 var(--s3); border-radius: var(--r-pill); background: var(--surface); font: 700 17px/1 var(--num); }
+  .pill.go { background: var(--lime); color: var(--navy); font: 700 var(--fs-sm)/1 -apple-system, "Apple SD Gothic Neo", sans-serif; }
+
+  .pitch-box { position: relative; flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; align-items: center; margin: var(--s2) 0; }
+  canvas { display: block; height: 100%; width: auto; max-width: 100%; object-fit: contain; border-radius: var(--r-md); touch-action: manipulation; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+  .banner { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%) scale(.9); font-size: 40px; font-weight: 800; color: #fff; text-shadow: 0 2px 16px rgba(0, 0, 0, .6); pointer-events: none; opacity: 0; transition: opacity .25s, transform .25s; white-space: nowrap; }
+  .banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  .ticker { flex: none; width: 100%; min-height: 36px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); color: var(--text-2); text-align: left; }
+  .ticker .m { color: var(--text-3); font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
+  .ticker .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ticker.goal .t { color: var(--good); font-weight: 700; } .ticker.tactic .t { color: var(--warn); font-weight: 600; }
+  .actionbar { flex: none; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: var(--s2); margin-top: var(--s2); }
+  .actionbar button { min-height: 52px; border-radius: var(--r-lg); background: var(--surface-2); font-weight: 700; font-size: var(--fs-md); }
+  .actionbar button.main { background: var(--lime); color: var(--navy); }
+  .actionbar button:active:not(:disabled) { transform: scale(.98); }
+
+  .drawer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--surface); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: 0 -12px 40px rgba(0, 0, 0, .5); padding: var(--s1) var(--s4) calc(var(--safe-b) + var(--s4)); max-height: 66%; display: flex; flex-direction: column; animation: up .2s ease-out; }
+  .tabs { display: flex; align-items: center; border-bottom: 1px solid var(--line); flex: none; }
+  .tabs button[role="tab"] { flex: 1; min-height: 44px; font-weight: 600; font-size: var(--fs-sm); color: var(--text-3); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button[aria-selected="true"] { color: var(--text); border-color: var(--text); }
+  .tabs .icon-btn { width: 40px; height: 40px; flex: none; }
+  .tab-panel { padding-top: var(--s3); overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+
+  .stats { display: grid; grid-template-columns: 52px 1fr 52px; gap: var(--s2) var(--s3); align-items: center; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+  .stats .v { font: 700 17px/1 var(--num); } .stats .v.r { text-align: right; }
+  .bar { position: relative; height: 24px; border-radius: var(--r-sm); background: var(--surface-2); overflow: hidden; display: flex; }
+  .bar i { display: block; height: 100%; }
+  .bar span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: var(--fs-xs); color: var(--text); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+
+  .obs { display: grid; grid-template-columns: 1fr 56px 56px; gap: var(--s3) var(--s2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+  .obs .h { font-size: var(--fs-xs); font-weight: 700; text-align: right; }
+  .obs .k { color: var(--text-2); } .obs .n { text-align: right; font-weight: 700; }
+
+  .log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .log li { display: grid; grid-template-columns: 44px 1fr; gap: var(--s2); padding: var(--s2) 0; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); color: var(--text-2); }
+  .log .m { color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 600; }
+  .log li.goal { color: var(--good); font-weight: 700; }
+  .log li.tactic { color: var(--warn); }
+  .log li.mine { color: var(--primary); }
+
+  /* 바텀시트 & 모달 */
+  .backdrop { position: fixed; inset: 0; background: rgba(3, 8, 18, .68); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet { background: var(--surface); width: 100%; max-width: 520px; border-radius: var(--r-xl) var(--r-xl) 0 0; padding: var(--s3) var(--s5) calc(var(--safe-b) + var(--s5)); max-height: 88vh; overflow-y: auto; animation: up .22s ease-out; }
+  .sheet .grab { width: 40px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto var(--s4); }
+  .sheet h2 { font-size: var(--fs-xl); margin: 0 0 var(--s2); }
+  .sheet .actions { display: flex; gap: var(--s2); margin-top: var(--s5); }
+  .sheet .actions .btn { flex: 1; }
+  @keyframes up { from { transform: translateY(24px); opacity: .6; } to { transform: none; opacity: 1; } }
+  .modal-wrap { align-items: center; padding: var(--s5); z-index: 25; }
+  .modal { background: var(--surface); border-radius: var(--r-xl); padding: var(--s6) var(--s5) var(--s5); width: 100%; max-width: 340px; }
+  .modal h2 { font-size: var(--fs-lg); margin: 0 0 var(--s2); }
+  .modal p { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+  .modal .actions { display: flex; gap: var(--s2); margin-top: var(--s5); }
+  .modal .actions .btn { flex: 1; }
+
+  .result { text-align: center; padding: 0 0 var(--s3); }
+  .result .big { font: 700 52px/1.1 var(--num); }
+  .result .clubs { font-size: var(--fs-sm); color: var(--text-3); }
+  .result .label { font-weight: 700; font-size: var(--fs-lg); }
+  .reveal { background: var(--surface-2); border-radius: var(--r-md); padding: var(--s4); font-size: var(--fs-sm); color: var(--text-2); display: flex; flex-direction: column; gap: var(--s1); margin: 0 0 var(--s4); }
+  .reveal b { color: var(--text); }
+
+  .howto { margin: var(--s4) 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--s4); }
+  .howto li { display: grid; grid-template-columns: 28px 1fr; gap: var(--s3); }
+  .howto .n { width: 28px; height: 28px; border-radius: 50%; background: var(--primary-weak); color: var(--primary); font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: var(--fs-sm); }
+  .howto b { display: block; }
+  .howto span { color: var(--text-2); font-size: var(--fs-sm); }
+
+  .toast { position: fixed; left: 50%; top: calc(var(--safe-t) + 76px); transform: translate(-50%, -8px); text-align: center; background: var(--text); color: var(--navy); font-weight: 600; padding: var(--s3) var(--s4); border-radius: var(--r-md); font-size: var(--fs-sm); opacity: 0; transition: opacity .2s, transform .2s; z-index: 30; pointer-events: none; max-width: calc(100% - 40px); }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+</style>
+</head>
+<body>
+
+<!-- 첫 화면 -->
+<section class="view" id="v-home">
+  <img class="home-art" src="hero.jpg" alt="">
+  <div class="home-title">
+    <h1>터치라인</h1>
+    <p class="sub">풋볼 체스</p>
+    <p class="lead">선수 능력치는 모두 같아요.<br>상대 감독의 수를 읽는 쪽이 이겨요.</p>
+  </div>
+  <div class="home-bottom">
+    <div class="record" aria-label="내 전적">
+      <div class="nums" id="recordNums"></div>
+      <div class="recent" id="recent"></div>
+    </div>
+    <button class="btn btn-brand btn-lg btn-block" id="goSetup">경기 시작</button>
+    <button class="btn btn-text btn-block" id="howtoBtn">플레이 방법</button>
+  </div>
+</section>
+
+<!-- 경기 준비 -->
+<section class="view" id="v-setup" hidden>
+  <div class="topbar">
+    <button class="icon-btn" data-back aria-label="뒤로"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+    <h1>경기 준비</h1>
+  </div>
+  <div class="card opp-card">
+    <div class="fixture">
+      <div class="side"><span class="crest" id="myCrest"></span><span><b>우리 팀</b><small>홈</small></span></div>
+      <span class="vs">VS</span>
+      <button class="side" id="oppBtn" aria-haspopup="dialog" aria-label="상대 스타일 고르기">
+        <span class="crest" id="oppCrest"></span>
+        <span><b id="oppClub"></b><small><span id="oppName"></span><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></small></span>
+      </button>
+    </div>
+    <div class="seg" id="levelSeg"></div>
+    <div class="field-hint" id="levelHint"></div>
+  </div>
+  <div class="card tac-card">
+    <h2 class="card-label">내 전술</h2>
+    <div id="setupTactic"></div>
+    <div class="mini-pitch" id="miniPitch" aria-hidden="true"></div>
+    <div class="field-hint" id="formHint"></div>
+  </div>
+  <div class="bottom-cta"><div><button class="btn btn-brand btn-lg btn-block" id="kickoff">킥오프</button></div></div>
+</section>
+
+<!-- 경기 -->
+<section class="view" id="v-match" hidden>
+  <div class="scorebar">
+    <button class="icon-btn" id="pauseBtn" aria-label="일시정지 메뉴">
+      <svg width="24" height="24" viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+    </button>
+    <div class="bug">
+      <span class="crest sm" id="hsCrest"></span>
+      <span class="num" id="hs">0</span>
+      <span class="clock" id="clock">0'</span>
+      <span class="num" id="as">0</span>
+      <span class="crest sm" id="asCrest"></span>
+      <div class="names"><span>우리 팀</span><span id="asName"></span></div>
+    </div>
+    <div class="right">
+      <button class="pill" id="speedBtn" aria-label="경기 속도 바꾸기">1×</button>
+      <button class="pill go" id="playBtn" hidden>후반 시작</button>
+    </div>
+  </div>
+  <div class="pitch-box" id="pitchBox">
+    <canvas id="pitch" width="680" height="1050" aria-label="경기장. 파란색이 우리 팀이고 위쪽으로 공격합니다."></canvas>
+    <div class="banner" id="banner"></div>
+  </div>
+  <button class="ticker" id="ticker" aria-label="해설 전체 보기"><span class="m"></span><span class="t"></span>
+    <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4l6 6-6 6" stroke="currentColor" style="color:var(--text-3)" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
+  <div class="actionbar">
+    <button class="main" data-open="tactic">전술 변경</button>
+    <button data-open="obs">관찰</button>
+    <button data-open="stats">기록</button>
+    <button id="subBtn">교체 5</button>
+  </div>
+  <div class="drawer" id="drawer" hidden>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" data-tab="tactic" aria-selected="true">전술</button>
+      <button role="tab" data-tab="detail" aria-selected="false">세부 지시</button>
+      <button role="tab" data-tab="obs" aria-selected="false">관찰</button>
+      <button role="tab" data-tab="stats" aria-selected="false">기록</button>
+      <button role="tab" data-tab="log" aria-selected="false">해설</button>
+      <button class="icon-btn" id="drawerClose" aria-label="닫기"><svg width="20" height="20" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="tab-panel" id="tab-tactic"><div id="matchTactic"></div><div class="field-hint" id="matchFormHint"></div></div>
+    <div class="tab-panel" id="tab-detail" hidden><div id="matchDetail"></div></div>
+    <div class="tab-panel" id="tab-obs" hidden>
+      <div class="obs" id="obs"></div>
+      <p class="caption" style="margin-top:var(--s3)">최근 약 10분 동안 보인 경향이에요. 상대 지시는 경기가 끝나면 공개돼요.</p>
+    </div>
+    <div class="tab-panel" id="tab-stats" hidden><div class="stats" id="stats"></div></div>
+    <div class="tab-panel" id="tab-log" hidden><ul class="log" id="log" aria-live="polite"></ul></div>
+  </div>
+</section>
+
+<!-- 시트·모달 자리 -->
+<div class="backdrop" id="sheetWrap" hidden><div class="sheet" role="dialog" aria-modal="true" id="sheet"></div></div>
+<div class="backdrop modal-wrap" id="modalWrap" hidden><div class="modal" role="alertdialog" aria-modal="true" id="modal"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="engine.js"></script>
+<script>
+(() => {
+  const E = window.TacticsEngine;
+  const $ = (id) => document.getElementById(id);
+  const HOME = 0, AWAY = 1;
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('tactics.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem('tactics.' + k, JSON.stringify(v)); } catch (e) { /* 저장 불가 시 무시 */ } },
+  };
+
+  // ---------- 문구 ----------
+  const HINTS = {
+    formation: {
+      '4-4-2': '두 줄 수비가 단단하고 최전방 2명. 중앙 숫자가 적어요',
+      '4-3-3': '중원 3명과 측면 공격수. 측면 수비 부담이 있어요',
+      '4-2-3-1': '수비형 미드필더 2명이 받치고 공격형 1명이 사이 공간을 써요',
+      '3-5-2': '중원 숫자 우위. 윙백 뒤 측면이 비기 쉬워요',
+      '5-3-2': '수비 5명으로 박스를 지켜요. 공격 숫자가 부족해요',
+      '3-4-3': '전방 3명으로 압박·공격. 수비 숫자가 적어요',
+    },
+    mentality: ['뒤에 많이 남겨요. 실점↓ 득점↓', '안정 우선', '', '풀백·미드필더가 더 올라가요', '총공세. 역습에 크게 노출돼요'],
+    line: ['뒷공간이 없지만 중원을 내줘요', '', '대형 압축·오프사이드 유도. 뒷공간이 노출돼요'],
+    press: ['체력을 아끼지만 상대가 편하게 전개해요', '자기 진영 중심으로 압박해요', '상대 진영에서 뺏기 좋지만 체력 소모가 크고 롱패스에 뚫려요'],
+    width: ['중앙이 단단하지만 측면을 내줘요', '', '측면 공간을 쓰지만 수비 간격이 벌어져요'],
+    passing: ['안정적으로 점유하지만 압박에 갇히기 쉬워요', '', '압박을 넘기고 뒷공간을 노려요. 정확도↓'],
+    tempo: ['실수도 기회도 줄어요. 리드를 지킬 때', '', '기회↑ 대신 패스 정확도와 체력이 떨어져요'],
+    focus: ['중앙 침투 위주', '', '측면 전개와 크로스 위주'],
+  };
+  const PRESET_DESC = {
+    '점유 지배형': '4-3-3 · 짧은 패스, 높은 라인',
+    '역습형': '4-4-2 · 내려앉았다가 롱패스 역습',
+    '전방 압박형': '4-3-3 · 높은 압박, 빠른 템포',
+    '두 줄 수비형': '5-3-2 · 낮고 좁게 버티기',
+    '측면 크로스형': '4-4-2 · 넓게 벌려 크로스',
+    '균형형': '4-2-3-1 · 무난한 기본형',
+    '윙백 공세형': '3-5-2 · 윙백 전진, 측면 공세',
+  };
+  const LEVELS = [
+    ['쉬움', '상대가 처음 전술을 끝까지 유지해요'],
+    ['보통', '지거나 이기고 있으면 공격·수비 성향을 바꿔요'],
+    ['어려움', '점수에 더해 내 전술의 약점을 노려 바꿔요'],
+  ];
+  const BASE_MS = 600; // 1× = 행동 1번(경기 시간 6초)을 0.6초에 → 한 경기 약 9분
+  const SPEEDS = [[0.5, '0.5×'], [1, '1×'], [2, '2×'], [4, '4×'], [8, '8×']];
+  const minutesAt = (v) => Math.max(1, Math.round(930 * BASE_MS / v / 60000));
+
+  const savedSpeed = store.get('speed', 1);
+  const state = {
+    view: 'home', oppStyle: '무작위', level: store.get('level', 1),
+    speed: SPEEDS.some(([v]) => v === savedSpeed) ? savedSpeed : 1,
+    myTactic: Object.assign({}, E.PRESETS['균형형'], store.get('myTactic', {})),
+    opp: null, match: null, running: false, acc: 0, last: 0, snap: null, aiChecks: new Set(),
+    oppActual: null, oppChanges: [], oppPicked: false, tab: 'tactic', lastKey: null,
+    phase: 'idle', // idle | live | half | end
+    resumeOnClose: false,
+  };
+
+  // ---------- 공통 ----------
+  function segment(el, items, current, onPick, label) {
+    el.innerHTML = ''; el.setAttribute('role', 'radiogroup'); if (label) el.setAttribute('aria-label', label);
+    items.forEach(([v, t]) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(v === current)); b.addEventListener('click', () => onPick(v)); el.appendChild(b);
+    });
+  }
+  let toastT = 0;
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
+
+  function openSheet(html, onMount, dismissable = true) {
+    $('sheet').innerHTML = '<div class="grab"></div>' + html; $('sheetWrap').hidden = false;
+    $('sheetWrap').dataset.dismiss = dismissable ? 'yes' : 'no';
+    if (onMount) onMount($('sheet'));
+    const f = $('sheet').querySelector('.btn-primary') || $('sheet').querySelector('button'); if (f) f.focus();
+  }
+  function closeSheet() { $('sheetWrap').hidden = true; }
+  function dismissSheet() {
+    closeSheet();
+    if (state.phase === 'live' && state.resumeOnClose) setRunning(true);
+    state.resumeOnClose = false;
+  }
+  function confirmModal(title, body, okText, okClass, onOk, onCancel) {
+    $('modal').innerHTML = `<h2>${title}</h2><p>${body}</p><div class="actions"><button class="btn btn-ghost" data-x>취소</button><button class="btn ${okClass}" data-ok>${okText}</button></div>`;
+    $('modalWrap').hidden = false;
+    $('modal').querySelector('[data-x]').onclick = () => { $('modalWrap').hidden = true; if (onCancel) onCancel(); };
+    $('modal').querySelector('[data-ok]').onclick = () => { $('modalWrap').hidden = true; onOk(); };
+    $('modal').querySelector('[data-x]').focus();
+  }
+  $('sheetWrap').addEventListener('click', (e) => { if (e.target === $('sheetWrap') && $('sheetWrap').dataset.dismiss === 'yes') dismissSheet(); });
+
+  // ---------- 화면 전환 + 뒤로가기(안드로이드 백버튼 포함) ----------
+  function show(view, push = true) {
+    for (const v of ['home', 'setup', 'match']) $('v-' + v).hidden = v !== view;
+    $('drawer').hidden = true;
+    state.view = view; window.scrollTo(0, 0);
+    if (push && useHistory()) history.pushState({ view }, '');
+    if (view === 'home') renderHome();
+    if (view === 'setup') renderSetup();
+  }
+  // 토스 앱 안에서는 SDK의 시스템 뒤로가기 이벤트(toss.js)가 handleBack을 부른다. 브라우저에서는 history로 처리.
+  const bridge = () => window.TossBridge || null;
+  const useHistory = () => !(bridge() && bridge().backHooked);
+  function handleBack() {
+    if (!$('modalWrap').hidden) { $('modal').querySelector('[data-x]').click(); return; }
+    if (!$('sheetWrap').hidden && $('sheetWrap').dataset.dismiss === 'yes') { dismissSheet(); return; }
+    if (state.view === 'match' && !$('drawer').hidden) { closeDrawer(); return; }
+    if (state.view === 'match' && state.phase !== 'end' && state.phase !== 'idle') { askQuit(); return; }
+    if (state.view === 'match') { closeSheet(); leaveMatch(false); return; }
+    if (state.view === 'setup') { show('home', false); return; }
+    askExit();
+  }
+  function askExit() {
+    if (!bridge()) return; // 일반 브라우저에서는 닫을 창이 없다
+    confirmModal('게임을 종료할까요?', '전적과 전술 설정은 저장돼 있어요.', '종료', 'btn-primary', () => { try { bridge().close(); } catch (e) { /* 무시 */ } });
+  }
+  window.TacticsApp = { back: handleBack };
+  history.replaceState({ view: 'home' }, '');
+  window.addEventListener('popstate', () => {
+    if (!useHistory()) return;
+    const before = state.view;
+    handleBack();
+    if (state.view !== 'home' || before === 'home') history.pushState({ view: state.view }, '');
+  });
+  document.querySelectorAll('[data-back]').forEach((b) => b.addEventListener('click', () => (useHistory() ? history.back() : handleBack())));
+
+  // ---------- 첫 화면 ----------
+  function renderHome() {
+    const r = store.get('record', { w: 0, d: 0, l: 0, recent: [] });
+    $('recordNums').innerHTML = `<span><b>${r.w}</b>승</span><span><b>${r.d}</b>무</span><span><b>${r.l}</b>패</span>`;
+    $('recent').innerHTML = r.recent.length
+      ? r.recent.slice(0, 5).map((x) => `<i class="${x.r}" title="${x.score} ${x.club || ''} (${x.opp})">${x.r === 'W' ? '승' : x.r === 'D' ? '무' : '패'}</i>`).join('')
+      : '<span class="caption">첫 경기를 시작해 보세요</span>';
+  }
+  // ---------- 상대 구단: 매 경기 이름·엠블럼·유니폼을 새로 만든다 ----------
+  const CLUB_A = ['북항', '강변', '새벽', '은하', '한울', '청운', '동백', '솔밭', '달빛', '바람재', '금강', '서해', '남산', '호반', '물안개', '단풍골', '별내', '해맞이', '갯마을', '운봉'];
+  const CLUB_B = ['FC', '시티', '유나이티드', '로버스', '애슬레틱', '원더러스', '타운', '스포르팅'];
+  const KITS = [['#ff4d5e', '#ffffff'], ['#ffb020', '#1b1b1b'], ['#f4f6fa', '#c8102e'], ['#b98cff', '#ffffff'], ['#ff7a1a', '#0c1729'], ['#ff6fb7', '#0c1729'], ['#ffd43b', '#0b5cad'], ['#ff4d5e', '#0c1729'], ['#f4f6fa', '#0b5cad']];
+  const PATTERNS = ['plain', 'halves', 'stripes', 'hoops', 'sash', 'chevron'];
+  const pick = (a) => a[(Math.random() * a.length) | 0];
+  function newClub() { const k = pick(KITS); return { name: `${pick(CLUB_A)} ${pick(CLUB_B)}`, c1: k[0], c2: k[1], pattern: pick(PATTERNS) }; }
+  let crestN = 0;
+  function crestSvg(c) {
+    const id = 'cr' + (++crestN), sh = 'M20 2 37 7v15c0 11-8 19-17 22C11 41 3 33 3 22V7Z';
+    const deco = { plain: '', halves: `<rect x="20" width="20" height="46" fill="${c.c2}"/>`, stripes: `<rect x="9" width="6" height="46" fill="${c.c2}"/><rect x="25" width="6" height="46" fill="${c.c2}"/>`,
+      hoops: `<rect y="10" width="40" height="7" fill="${c.c2}"/><rect y="24" width="40" height="7" fill="${c.c2}"/>`, sash: `<path d="M-2 30 30-2h10L8 40Z" fill="${c.c2}"/>`, chevron: `<path d="M3 16l17 12 17-12v9L20 37 3 25Z" fill="${c.c2}"/>` }[c.pattern];
+    return `<svg viewBox="0 0 40 46" aria-hidden="true"><defs><clipPath id="${id}"><path d="${sh}"/></clipPath></defs><g clip-path="url(#${id})"><rect width="40" height="46" fill="${c.c1}"/>${deco}</g><path d="${sh}" fill="none" stroke="rgba(255,255,255,.9)" stroke-width="2"/></svg>`;
+  }
+  const MY_CLUB = { name: '우리 팀', c1: '#2f7cf6', c2: '#a8f20c', pattern: 'chevron' };
+  $('myCrest').innerHTML = crestSvg(MY_CLUB); $('hsCrest').innerHTML = crestSvg(MY_CLUB);
+  $('goSetup').addEventListener('click', () => { state.opp = newClub(); show('setup'); });
+  $('howtoBtn').addEventListener('click', () => openSheet(`
+    <h2>플레이 방법</h2>
+    <ol class="howto">
+      <li><span class="n">1</span><div><b>능력치는 모두 같아요</b><span>두 팀 선수는 포지션별로 똑같아요. 다른 건 포메이션과 지시뿐이에요.</span></div></li>
+      <li><span class="n">2</span><div><b>지시가 선수 위치를 바꿔요</b><span>라인·압박·폭을 바꾸면 22명의 자리가 달라지고, 공 주변 숫자 싸움과 빈 공간이 결과를 정해요.</span></div></li>
+      <li><span class="n">3</span><div><b>상대를 읽고 대응하세요</b><span>상대 지시는 보이지 않아요. '관찰' 탭의 수비 라인 높이, 롱패스 비율 같은 경향을 보고 약점을 찾으세요.</span></div></li>
+      <li><span class="n">4</span><div><b>모든 선택엔 대가가 있어요</b><span>높은 라인은 뒷공간을, 강한 압박은 체력을 내줘요. 지친 선수는 5명까지, 경기 중 3번에 나눠 새 선수로 바꿀 수 있어요.</span></div></li>
+    </ol>
+    <div class="actions"><button class="btn btn-primary" data-close>알겠어요</button></div>`, (s) => { s.querySelector('[data-close]').onclick = closeSheet; }));
+
+  // ---------- 전술 편집 (준비 화면·경기 화면 공용) ----------
+  // 빠른 설정 7개 + 세부 지시 버튼, 그 아래 포메이션
+  function renderQuick(container, t, onChange, onDetails) {
+    container.innerHTML = '';
+    const g = document.createElement('div'); g.className = 'preset-grid'; g.setAttribute('role', 'group'); g.setAttribute('aria-label', '빠른 설정');
+    Object.keys(E.PRESETS).forEach((k) => {
+      const p = E.PRESETS[k], b = document.createElement('button'); b.type = 'button';
+      b.textContent = k.replace('형', ''); b.title = PRESET_DESC[k];
+      b.setAttribute('aria-pressed', String(Object.keys(p).every((x) => p[x] === t[x])));
+      b.onclick = () => onChange(Object.assign({}, p), `'${k}' 적용`);
+      g.appendChild(b);
+    });
+    const d = document.createElement('button'); d.type = 'button'; d.className = 'detail-btn'; d.textContent = '세부 지시'; d.onclick = onDetails; g.appendChild(d);
+    container.appendChild(g);
+    const s = document.createElement('div'); s.className = 'seg quick-form';
+    segment(s, Object.keys(E.FORMATIONS).map((f) => [f, f]), t.formation, (v) => onChange({ formation: v }, `포메이션 ${v}`), '포메이션');
+    container.appendChild(s);
+  }
+  // 세부 지시 7가지: 한 줄에 하나, 방금 바꾼 항목의 효과를 아래 한 줄로 설명
+  function renderDetails(container, t, onChange) {
+    container.innerHTML = '';
+    for (const key of Object.keys(E.TACTIC_OPTIONS)) {
+      const o = E.TACTIC_OPTIONS[key], row = document.createElement('div'); row.className = 'drow';
+      row.innerHTML = `<span class="field-label">${o.label}</span>`;
+      const s = document.createElement('div'); s.className = 'seg';
+      segment(s, o.opts.map((txt, i) => [i, txt]), t[key], (v) => { state.lastKey = key; onChange({ [key]: v }, `${o.label} ${o.opts[v]}`); }, o.label);
+      row.appendChild(s); container.appendChild(row);
+    }
+    const h = document.createElement('div'); h.className = 'dhint';
+    const k = state.lastKey, txt = k ? HINTS[k][t[k]] : '';
+    h.textContent = k ? `${E.TACTIC_OPTIONS[k].label} ${E.TACTIC_OPTIONS[k].opts[t[k]]}: ${txt || '특별한 장단점이 없는 기본값이에요'}` : '항목을 바꾸면 장단점을 여기에 알려드려요';
+    container.appendChild(h);
+  }
+  function renderMiniPitch(el, formation) {
+    const list = E.FORMATIONS[formation];
+    while (el.children.length < list.length) el.appendChild(document.createElement('i'));
+    list.forEach(([role, f, y], i) => {
+      const d = el.children[i]; d.textContent = role; d.className = role === 'GK' ? 'gk' : '';
+      d.style.left = (8 + y * 84) + '%'; d.style.top = (89 - f / 0.7 * 80) + '%';
+    });
+  }
+
+  // ---------- 경기 준비 ----------
+  const oppList = () => [['무작위', '경기가 끝나면 공개'], ...Object.keys(E.PRESETS).map((k) => [k, PRESET_DESC[k]])];
+  function renderSetup() {
+    const cur = oppList().find(([k]) => k === state.oppStyle) || oppList()[0];
+    if (!state.opp) state.opp = newClub();
+    $('oppClub').textContent = state.opp.name; $('oppCrest').innerHTML = crestSvg(state.opp);
+    $('oppName').textContent = cur[0] === '무작위' ? '스타일 비공개' : cur[0];
+    segment($('levelSeg'), LEVELS.map((l, i) => [i, l[0]]), state.level, (v) => { state.level = v; store.set('level', v); renderSetup(); }, '상대 수준');
+    $('levelHint').textContent = LEVELS[state.level][1];
+    const change = (patch) => { Object.assign(state.myTactic, patch); store.set('myTactic', state.myTactic); renderSetup(); };
+    renderQuick($('setupTactic'), state.myTactic, change, () => {
+      state.lastKey = null;
+      openSheet('<h2>세부 지시</h2><div id="sheetDetail" style="margin-top:var(--s3)"></div><div class="actions"><button class="btn btn-primary" data-close>완료</button></div>', (s) => {
+        const r = () => renderDetails(s.querySelector('#sheetDetail'), state.myTactic, (patch) => { change(patch); r(); });
+        r(); s.querySelector('[data-close]').onclick = closeSheet;
+      });
+    });
+    renderMiniPitch($('miniPitch'), state.myTactic.formation);
+    $('formHint').textContent = HINTS.formation[state.myTactic.formation];
+  }
+  $('oppBtn').addEventListener('click', () => {
+    openSheet('<h2>상대 스타일</h2><p class="caption">무작위로 두면 경기가 끝난 뒤에 공개돼요.</p><div class="option-list" role="radiogroup" aria-label="상대 감독" id="oppList" style="margin-top:var(--s3)"></div>', (s) => {
+      const el = s.querySelector('#oppList');
+      oppList().forEach(([k, d]) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'option'; b.setAttribute('role', 'radio');
+        b.setAttribute('aria-checked', String(state.oppStyle === k));
+        b.innerHTML = `<span class="radio"></span><span><b>${k}</b><small>${d}</small></span>`;
+        b.onclick = () => { state.oppStyle = k; closeSheet(); renderSetup(); };
+        el.appendChild(b);
+      });
+    });
+  });
+
+  // ---------- 경기 화면 패널 ----------
+  function renderMatchTactic() {
+    const m = state.match, t = m.teams[HOME].tactic;
+    const change = (patch, text) => {
+      const cur = m.teams[HOME].tactic;
+      if (Object.keys(patch).every((k) => cur[k] === patch[k])) return;
+      m.setTactic(HOME, patch); Object.assign(state.myTactic, patch); store.set('myTactic', state.myTactic);
+      addLog({ minute: m.minuteLabel(), text: `내 지시: ${text}`, type: 'mine', team: HOME });
+      toast(`${text}. 선수들에게 전달했어요`);
+      renderMatchTactic();
+    };
+    renderQuick($('matchTactic'), t, change, () => openDrawer('detail'));
+    $('matchFormHint').textContent = HINTS.formation[t.formation];
+    renderDetails($('matchDetail'), t, change);
+  }
+  const TABS = ['tactic', 'detail', 'obs', 'stats', 'log'];
+  function openDrawer(tab) {
+    state.tab = tab; $('drawer').hidden = false;
+    $('tabs').querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.tab === tab)));
+    for (const t of TABS) $('tab-' + t).hidden = t !== tab;
+    renderPanels();
+  }
+  function closeDrawer() { $('drawer').hidden = true; }
+  const OBS_ROWS = [
+    ['수비 라인 (골문에서)', 'line', (v) => Math.round(v) + 'm'],
+    ['공 되찾는 위치', 'winAt', (v) => Math.round(v) + 'm'],
+    ['공격 시 대형 폭', 'width', (v) => Math.round(v) + 'm'],
+    ['롱패스 비율', 'longRate', (v) => Math.round(v * 100) + '%'],
+    ['측면 공격 비율', 'wideRate', (v) => Math.round(v * 100) + '%'],
+    ['공격 1회당 패스', 'passesPerPoss', (v) => v.toFixed(1)],
+  ];
+  function renderObs() {
+    const [h, a] = state.match.teams, cell = (t, k, f) => (t.obs[k] == null ? '—' : f(t.obs[k]));
+    $('obs').innerHTML = '<span></span><span class="h" style="color:var(--home)">우리</span><span class="h" style="color:var(--away)">상대</span>'
+      + OBS_ROWS.map(([l, k, f]) => `<span class="k">${l}</span><span class="n">${cell(h, k, f)}</span><span class="n">${cell(a, k, f)}</span>`).join('')
+      + `<span class="k">남은 교체</span><span class="n">${h.subs}명</span><span class="n">${a.subs}명</span>`;
+  }
+  function statRows(m) {
+    const [h, a] = m.teams.map((t) => t.stats), pT = h.poss + a.poss || 1, pct = (x, y) => (y ? Math.round(x / y * 100) : 0);
+    return [
+      ['점유율', Math.round(h.poss / pT * 100) + '%', Math.round(a.poss / pT * 100) + '%', h.poss, a.poss],
+      ['슈팅 (유효)', `${h.shots} (${h.onTarget})`, `${a.shots} (${a.onTarget})`, h.shots, a.shots],
+      ['기대득점', h.xg.toFixed(2), a.xg.toFixed(2), h.xg, a.xg],
+      ['패스 성공률', pct(h.passOk, h.passes) + '%', pct(a.passOk, a.passes) + '%', pct(h.passOk, h.passes), pct(a.passOk, a.passes)],
+      ['뒷공간 침투 성공', `${h.throughOk}`, `${a.throughOk}`, h.throughOk, a.throughOk],
+      ['상대 진영 탈취', h.pressWins, a.pressWins, h.pressWins, a.pressWins],
+      ['크로스', h.crosses, a.crosses, h.crosses, a.crosses],
+      ['오프사이드', h.offsides, a.offsides, h.offsides, a.offsides],
+      ['체력', Math.round(m.teams[0].stam * 100) + '%', Math.round(m.teams[1].stam * 100) + '%', m.teams[0].stam, m.teams[1].stam],
+    ];
+  }
+  function statsHtml(m) {
+    return statRows(m).map(([l, hv, av, hn, an]) => {
+      const tot = hn + an, hp = tot ? hn / tot * 100 : 50;
+      return `<span class="v">${hv}</span><div class="bar"><i style="width:${hp}%;background:var(--home);opacity:.55"></i><i style="flex:1;background:var(--away);opacity:.55"></i><span>${l}</span></div><span class="v r">${av}</span>`;
+    }).join('');
+  }
+  function addLog(ev) {
+    if (ev.type === 'tactic' && ev.team === AWAY) {
+      state.oppChanges.push(`${ev.minute} ${ev.text.replace(/^.*?전술 변경:\s*/, '')}`);
+      ev = Object.assign({}, ev, { text: '상대 벤치에서 선수들에게 새 지시를 전달합니다.' });
+    }
+    const li = document.createElement('li');
+    li.className = ev.type === 'goal' ? 'goal' : ev.type === 'tactic' ? 'tactic' : ev.type === 'mine' ? 'mine' : '';
+    const col = ev.team === HOME ? 'var(--home)' : ev.team === AWAY ? 'var(--away)' : 'var(--text-3)';
+    li.innerHTML = `<span class="m">${ev.minute}</span><span><span class="dot" style="background:${col};margin-right:6px"></span>${ev.text}</span>`;
+    const log = $('log'); log.prepend(li); while (log.children.length > 150) log.lastChild.remove();
+    const tk = $('ticker'); tk.className = 'ticker ' + li.className; tk.querySelector('.m').textContent = ev.minute; tk.querySelector('.t').textContent = ev.text;
+  }
+  function renderPanels() {
+    const m = state.match; if (!m) return;
+    $('hs').textContent = m.teams[HOME].stats.goals; $('as').textContent = m.teams[AWAY].stats.goals;
+    $('clock').textContent = state.phase === 'end' ? '경기 종료' : state.phase === 'half' ? '하프타임' : m.minuteLabel();
+    $('clock').classList.toggle('word', state.phase === 'end' || state.phase === 'half');
+    $('subBtn').textContent = `교체 ${m.teams[HOME].subs}`; $('subBtn').disabled = state.phase === 'end' || !m.canSubstitute(HOME, 1, state.phase === 'half');
+    $('playBtn').hidden = state.phase !== 'half'; $('speedBtn').hidden = state.phase === 'half';
+    $('speedBtn').textContent = SPEEDS.find(([v]) => v === state.speed)[1];
+    if ($('drawer').hidden) return;
+    if (state.tab === 'obs') renderObs();
+    if (state.tab === 'stats') $('stats').innerHTML = statsHtml(m);
+  }
+  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) openDrawer(b.dataset.tab); });
+  $('drawerClose').addEventListener('click', closeDrawer);
+  $('pitchBox').addEventListener('click', closeDrawer);
+  document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openDrawer(b.dataset.open)));
+  $('ticker').addEventListener('click', () => openDrawer('log'));
+  function setSpeed(v) { state.speed = v; store.set('speed', v); renderPanels(); }
+  $('speedBtn').addEventListener('click', () => {
+    const i = SPEEDS.findIndex(([v]) => v === state.speed), v = SPEEDS[(i + 1) % SPEEDS.length][0];
+    setSpeed(v); toast(`속도 ${SPEEDS.find(([x]) => x === v)[1]} · 한 경기 약 ${minutesAt(v)}분`);
+  });
+
+  // ---------- 경기장 (세로: 우리 팀이 위로 공격) ----------
+  const cv = $('pitch'), ctx = cv.getContext('2d');
+  const CW = 680, CH = 1050; cv.width = CW * 1.5; cv.height = CH * 1.5; // 고해상도 화면에서도 또렷하게
+  const S = CW / E.PW; // 10px = 1m
+  const sx = (y) => y * S, sy = (x) => (E.PL - x) * S;
+  const turf = new Image(); turf.src = 'pitch.jpg';
+  const NUMF = '"Bug", -apple-system, sans-serif';
+  if (document.fonts && document.fonts.load) document.fonts.load('700 20px "Bug"').catch(() => {});
+  function drawPitch() {
+    ctx.setTransform(1.5, 0, 0, 1.5, 0, 0);
+    if (turf.complete && turf.naturalWidth) ctx.drawImage(turf, 0, 0, CW, CH);
+    else for (let i = 0; i < 10; i++) { ctx.fillStyle = i % 2 ? '#3a9a5b' : '#348e53'; ctx.fillRect(0, i * CH / 10, CW, CH / 10 + 1); }
+    ctx.strokeStyle = 'rgba(255,255,255,.82)'; ctx.lineWidth = 3;
+    const rect = (x1, y1, x2, y2) => { const a = sx(y1), b = sy(x1), c = sx(y2), d = sy(x2); ctx.strokeRect(Math.min(a, c), Math.min(b, d), Math.abs(c - a), Math.abs(d - b)); };
+    rect(1, 1, E.PL - 1, E.PW - 1);
+    ctx.beginPath(); ctx.moveTo(sx(1), sy(E.PL / 2)); ctx.lineTo(sx(E.PW - 1), sy(E.PL / 2)); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx(E.PW / 2), sy(E.PL / 2), 9.15 * S, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(sx(E.PW / 2), sy(E.PL / 2), 4, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.fill();
+    const bw = 40.3, gw = 18.3;
+    rect(1, (E.PW - bw) / 2, 17, (E.PW + bw) / 2); rect(E.PL - 17, (E.PW - bw) / 2, E.PL - 1, (E.PW + bw) / 2);
+    rect(1, (E.PW - gw) / 2, 6, (E.PW + gw) / 2); rect(E.PL - 6, (E.PW - gw) / 2, E.PL - 1, (E.PW + gw) / 2);
+    // 페널티 아크와 점
+    for (const gx of [1, E.PL - 1]) {
+      const dir = gx < 50 ? 1 : -1, px = gx + dir * 10, cy = sy(px), a = Math.acos(6 / 9.15);
+      ctx.beginPath(); ctx.arc(sx(E.PW / 2), cy, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); if (dir > 0) ctx.arc(sx(E.PW / 2), cy, 9.15 * S, -Math.PI / 2 - a, -Math.PI / 2 + a); else ctx.arc(sx(E.PW / 2), cy, 9.15 * S, Math.PI / 2 - a, Math.PI / 2 + a); ctx.stroke();
+    }
+    // 골대
+    ctx.fillStyle = 'rgba(255,255,255,.95)';
+    ctx.fillRect(sx(E.PW / 2 - 3.66), sy(E.PL - 1) - 8, 7.32 * S, 7); ctx.fillRect(sx(E.PW / 2 - 3.66), sy(1) + 1, 7.32 * S, 7);
+    // 가장자리를 살짝 어둡게
+    const g = ctx.createRadialGradient(CW / 2, CH / 2, CH * .35, CW / 2, CH / 2, CH * .72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,10,20,.42)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, CW, CH);
+  }
+  const snapshot = (m) => ({ players: m.teams.map((t) => t.players.map((p) => [p.x, p.y, p.role])), ball: [m.ball.x, m.ball.y] });
+  const lightKit = (c) => /^#f/i.test(c) && parseInt(c.slice(3, 5), 16) > 200;
+  function token(cx, cy, fill, ring, label, ink, hasBall, st) {
+    ctx.beginPath(); ctx.ellipse(cx + 3, cy + 9, 20, 9, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.32)'; ctx.fill();
+    if (hasBall) { ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI * 2); ctx.strokeStyle = '#a8f20c'; ctx.lineWidth = 4; ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(cx, cy, 21, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
+    const hl = ctx.createLinearGradient(cx, cy - 21, cx, cy + 21); hl.addColorStop(0, 'rgba(255,255,255,.28)'); hl.addColorStop(.55, 'rgba(255,255,255,0)'); hl.addColorStop(1, 'rgba(0,0,0,.22)');
+    ctx.fillStyle = hl; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = ring; ctx.stroke();
+    if (st != null && st < 0.999) { // 닳은 만큼 고리가 어두워지고, 남은 체력은 색으로
+      ctx.beginPath(); ctx.arc(cx, cy, 21, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - st)); ctx.strokeStyle = 'rgba(8,14,26,.85)'; ctx.lineWidth = 4; ctx.stroke();
+      if (st < 0.7) { ctx.beginPath(); ctx.arc(cx, cy, 21, -Math.PI / 2 + Math.PI * 2 * (1 - st), Math.PI * 1.5); ctx.strokeStyle = stCol(st); ctx.lineWidth = 4; ctx.stroke(); }
+    }
+    if (label) { ctx.fillStyle = ink; ctx.font = `700 ${label.length > 2 ? 17 : 20}px ${NUMF}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, cx, cy + 1.5); }
+  }
+  function draw(alpha) {
+    drawPitch(); const m = state.match; if (!m) return;
+    const a = Math.min(1, alpha), e = a * a * (3 - 2 * a), prev = state.snap || snapshot(m), la = m.lastAction, opp = state.opp || { c1: '#ff4d5e', c2: '#fff' };
+    if (la && la.type !== 'tackle') {
+      ctx.strokeStyle = la.ok ? 'rgba(255,255,255,.6)' : 'rgba(255,107,118,.9)'; ctx.lineWidth = 3;
+      ctx.setLineDash(la.type === 'dribble' ? [3, 6] : [10, 8]);
+      ctx.beginPath(); ctx.moveTo(sx(la.fy), sy(la.fx)); ctx.lineTo(sx(la.ty), sy(la.tx)); ctx.stroke(); ctx.setLineDash([]);
+    }
+    const oppRing = lightKit(opp.c1) ? opp.c2 : '#fff';
+    for (const ti of [AWAY, HOME]) m.teams[ti].players.forEach((p, i) => {
+      const pp = prev.players[ti][i], same = pp && pp[2] === p.role;
+      const x = same ? pp[0] + (p.x - pp[0]) * e : p.x, y = same ? pp[1] + (p.y - pp[1]) * e : p.y, has = m.poss === ti && m.carrier === i;
+      if (ti === HOME) token(sx(y), sy(x), '#2f7cf6', p.role === 'GK' ? '#ffc94d' : '#fff', p.role, '#fff', has, p.role === 'GK' ? null : p.st);
+      else token(sx(y), sy(x), opp.c1, p.role === 'GK' ? '#ffc94d' : oppRing, '', '#fff', has);
+    });
+    const bx = prev.ball[0] + (m.ball.x - prev.ball[0]) * e, by = prev.ball[1] + (m.ball.y - prev.ball[1]) * e;
+    ctx.beginPath(); ctx.ellipse(sx(by) + 2, sy(bx) + 6, 9, 4, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sx(by), sy(bx), 9, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0c1729'; ctx.stroke();
+  }
+  let bannerT = 0;
+  function banner(text) { const b = $('banner'); b.textContent = text; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 1400); }
+
+  // ---------- 경기 진행 ----------
+  function startMatch(styleOverride) {
+    const names = Object.keys(E.PRESETS);
+    const picked = styleOverride || state.oppStyle;
+    const style = picked === '무작위' ? names[(Math.random() * names.length) | 0] : picked;
+    if (!state.opp) state.opp = newClub();
+    state.match = new E.Match({ home: { name: '우리 팀', tactic: state.myTactic }, away: { name: state.opp.name, tactic: E.PRESETS[style] } });
+    document.documentElement.style.setProperty('--away', lightKit(state.opp.c1) ? '#e8ecf3' : state.opp.c1);
+    $('asCrest').innerHTML = crestSvg(state.opp); $('asName').textContent = state.opp.name;
+    Object.assign(state, { oppActual: style, oppChanges: [], oppPicked: picked !== '무작위', aiChecks: new Set(), phase: 'live' });
+    $('log').innerHTML = '';
+    addLog({ minute: "0'", team: -1, text: state.oppPicked ? `${state.opp.name}와 경기 시작. '${style}' 스타일로 알려진 상대예요.` : `${state.opp.name}와 경기 시작. 상대 스타일은 직접 읽어내야 해요.` });
+    state.snap = snapshot(state.match);
+    show('match'); state.lastKey = null; renderMatchTactic(); renderPanels(); awake(true);
+    setRunning(true);
+  }
+  function setRunning(on) { state.running = on; state.last = performance.now(); state.acc = 0; renderPanels(); }
+  function aiCheck() {
+    const m = state.match, min = m.time / 60;
+    const pts = state.level >= 2 ? [12, 30, 46, 60, 70, 80, 86] : [46, 60, 70, 80, 86];
+    for (const p of pts) if (min >= p && !state.aiChecks.has(p)) { state.aiChecks.add(p); if (state.level > 0) E.aiAdjust(m, AWAY, state.level); }
+  }
+  function stepTick() {
+    const m = state.match; state.snap = snapshot(m);
+    const evs = m.tick(); aiCheck();
+    for (const ev of evs) {
+      if (ev.type === 'half' || ev.type === 'end') continue;
+      addLog(ev);
+      if (ev.type === 'goal') { banner(ev.team === HOME ? '골!' : '실점'); if (navigator.vibrate) navigator.vibrate(ev.team === HOME ? [30, 40, 30] : 60); }
+    }
+    if (evs.some((e) => e.type === 'goal')) state.snap = snapshot(m);
+    if (m.halfTimePending) { m.halfTimePending = false; state.phase = 'half'; setRunning(false); halfSheet(); }
+    else if (m.over) { state.phase = 'end'; setRunning(false); saveRecord(); awake(false); endSheet(); }
+    renderPanels();
+  }
+  function halfSheet() {
+    const m = state.match, [h, a] = m.teams;
+    state.resumeOnClose = false;
+    openSheet(`<h2>하프타임</h2>
+      <div class="result"><div class="big">${h.stats.goals} : ${a.stats.goals}</div></div>
+      <div class="stats">${statsHtml(m)}</div>
+      <div class="actions"><button class="btn btn-ghost" data-adj>전술·교체</button><button class="btn btn-primary" data-go>후반 시작</button></div>`, (s) => {
+      s.querySelector('[data-adj]').onclick = () => { closeSheet(); openDrawer('tactic'); toast('전술과 교체를 마치면 위쪽 [후반 시작]을 누르세요'); };
+      s.querySelector('[data-go]').onclick = () => { closeSheet(); resumeSecondHalf(); };
+    });
+  }
+  function resumeSecondHalf() { state.phase = 'live'; state.snap = snapshot(state.match); closeDrawer(); setRunning(true); }
+  function saveRecord() {
+    const [h, a] = state.match.teams, d = h.stats.goals - a.stats.goals, r = store.get('record', { w: 0, d: 0, l: 0, recent: [] });
+    const res = d > 0 ? 'W' : d < 0 ? 'L' : 'D'; r[{ W: 'w', D: 'd', L: 'l' }[res]]++;
+    r.recent.unshift({ r: res, score: `${h.stats.goals}:${a.stats.goals}`, opp: state.oppActual, club: state.opp.name, at: Date.now() }); r.recent = r.recent.slice(0, 20);
+    store.set('record', r);
+  }
+  function tacticSummary(t) { return `${t.formation} · ` + Object.keys(E.TACTIC_OPTIONS).map((k) => `${E.TACTIC_OPTIONS[k].label} ${E.TACTIC_OPTIONS[k].opts[t[k]]}`).join(', '); }
+  function endSheet() {
+    const m = state.match, [h, a] = m.teams, d = h.stats.goals - a.stats.goals;
+    const ch = state.oppChanges.length ? state.oppChanges.map((c) => `<span>· ${c}</span>`).join('') : '<span>· 경기 중 전술 변경 없음</span>';
+    openSheet(`<div class="result"><div class="label" style="color:${d > 0 ? 'var(--good)' : d < 0 ? 'var(--danger)' : 'var(--text-2)'}">${d > 0 ? '승리' : d < 0 ? '패배' : '무승부'}</div><div class="big">${h.stats.goals} : ${a.stats.goals}</div><div class="clubs">우리 팀 vs ${state.opp.name}</div></div>
+      <div class="reveal"><span>${state.opp.name} 감독의 스타일: <b>${state.oppActual}</b> (${PRESET_DESC[state.oppActual]})</span>${ch}</div>
+      <div class="stats">${statsHtml(m)}</div>
+      <div class="actions"><button class="btn btn-ghost" data-home>홈으로</button><button class="btn btn-primary" data-again>재대결</button></div>`, (s) => {
+      s.querySelector('[data-home]').onclick = () => { closeSheet(); state.opp = null; leaveMatch(); };
+      s.querySelector('[data-again]').onclick = () => { closeSheet(); startMatch(state.oppActual); };
+    }, false);
+  }
+  function pauseSheet() {
+    if (state.phase !== 'live' || !$('sheetWrap').hidden) return;
+    closeDrawer();
+    const wasRunning = state.running; setRunning(false);
+    state.resumeOnClose = wasRunning;
+    openSheet(`<h2>일시정지</h2><p class="caption">${state.match.minuteLabel()}, 우리 팀 ${state.match.teams[0].stats.goals} : ${state.match.teams[1].stats.goals} ${state.opp.name}</p>
+      <div class="field" style="margin-top:var(--s5)"><div class="field-head"><span class="field-label">경기 속도</span><span class="caption" id="spdNote"></span></div><div class="seg" id="spd2"></div></div>
+      <div class="actions"><button class="btn btn-danger" data-quit>경기 그만두기</button><button class="btn btn-primary" data-resume>계속하기</button></div>`, (s) => {
+      const r = () => { segment(s.querySelector('#spd2'), SPEEDS, state.speed, (v) => { setSpeed(v); r(); }, '경기 속도'); s.querySelector('#spdNote').textContent = `한 경기 약 ${minutesAt(state.speed)}분`; };
+      r();
+      s.querySelector('[data-resume]').onclick = () => { closeSheet(); state.resumeOnClose = false; setRunning(true); };
+      s.querySelector('[data-quit]').onclick = () => { closeSheet(); askQuit(); };
+    });
+  }
+  function leaveMatch(push = true) {
+    state.match = null; state.phase = 'idle'; awake(false); show('home', push);
+  }
+  function awake(on) { try { if (bridge()) bridge().awake(on); } catch (e) { /* 무시 */ } }
+  function askQuit() {
+    const wasRunning = state.phase === 'live' && (state.running || state.resumeOnClose);
+    if (state.running) setRunning(false);
+    confirmModal('경기를 그만둘까요?', '지금 그만두면 이 경기는 기록에 남지 않아요.', '그만두기', 'btn-danger',
+      () => { closeSheet(); leaveMatch(); },
+      () => { if (wasRunning) setRunning(true); });
+  }
+
+  // ---------- 이벤트 ----------
+  $('kickoff').addEventListener('click', () => startMatch());
+  $('pauseBtn').addEventListener('click', pauseSheet);
+  const togglePlay = () => {
+    if (state.phase === 'half') { closeSheet(); resumeSecondHalf(); return; }
+    if (state.phase === 'live') setRunning(!state.running);
+  };
+  $('playBtn').addEventListener('click', togglePlay);
+  const stCol = (v) => (v >= 0.7 ? '#a8f20c' : v >= 0.5 ? '#ffc94d' : '#ff6b76');
+  function subSheet() {
+    const m = state.match; if (!m || state.phase === 'end' || !$('sheetWrap').hidden) return;
+    const t = m.teams[HOME], free = state.phase === 'half', picked = new Set();
+    if (!m.canSubstitute(HOME, 1, free)) return;
+    closeDrawer();
+    const wasRunning = state.running; if (wasRunning) setRunning(false);
+    state.resumeOnClose = wasRunning;
+    openSheet(`<h2>선수 교체</h2>
+      <p class="caption">남은 교체 ${t.subs}명. ${free ? '하프타임 교체는 교체 기회를 쓰지 않아요.' : `경기 중 교체 기회 ${t.windows}번 남았어요.`}</p>
+      <div class="sub-grid" id="subGrid"></div>
+      <p class="sub-note">지친 선수는 느려지고 공을 잘 뺏겨요. 새 선수는 체력 100%로 들어와요.</p>
+      <div class="actions"><button class="btn btn-ghost" data-x>취소</button><button class="btn btn-primary" data-ok disabled>교체할 선수 선택</button></div>`, (s) => {
+      const grid = s.querySelector('#subGrid'), ok = s.querySelector('[data-ok]');
+      const order = t.players.map((p, i) => i).sort((a, b) => t.players[a].st - t.players[b].st);
+      order.forEach((i) => {
+        const p = t.players[i], b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
+        b.setAttribute('aria-label', `${p.role} 체력 ${Math.round(p.st * 100)}%`);
+        b.innerHTML = `<b>${p.role}</b><span class="meter"><i style="width:${Math.round(p.st * 100)}%;background:${stCol(p.st)}"></i></span><span class="pct">${Math.round(p.st * 100)}</span>`;
+        b.onclick = () => {
+          if (picked.has(i)) picked.delete(i); else if (picked.size < t.subs) picked.add(i); else { toast(`남은 교체는 ${t.subs}명이에요`); return; }
+          b.setAttribute('aria-pressed', String(picked.has(i)));
+          ok.disabled = !picked.size; ok.textContent = picked.size ? `${picked.size}명 교체` : '교체할 선수 선택';
+        };
+        grid.appendChild(b);
+      });
+      s.querySelector('[data-x]').onclick = dismissSheet;
+      ok.onclick = () => {
+        const before = m.log.length;
+        if (m.substitute(HOME, [...picked], free)) { m.log.slice(before).forEach((ev) => addLog(Object.assign({}, ev, { type: 'mine' }))); toast(`${picked.size}명 교체했어요`); }
+        dismissSheet(); renderPanels();
+      };
+    });
+  }
+  $('subBtn').addEventListener('click', subSheet);
+  document.addEventListener('keydown', (e) => { if (e.code === 'Space' && state.view === 'match' && e.target === document.body) { e.preventDefault(); togglePlay(); } });
+  // 앱이 백그라운드로 가면 경기를 멈춘다
+  document.addEventListener('visibilitychange', () => { if (document.hidden && state.phase === 'live' && state.running) pauseSheet(); });
+  // tick 밖(교체·AI 조정)에서 나는 이벤트 대비
+  const origEmit = E.Match.prototype.emit;
+  E.Match.prototype.emit = function (...a) { if (!this.tickEvents) this.tickEvents = []; return origEmit.apply(this, a); };
+
+  function frame(now) {
+    const m = state.match, interval = BASE_MS / state.speed;
+    if (m && state.running && state.phase === 'live') {
+      state.acc += now - state.last; let g = 0;
+      while (state.acc >= interval && g++ < 20 && state.running) { state.acc -= interval; stepTick(); }
+    }
+    state.last = now;
+    if (state.view === 'match') draw(state.running ? state.acc / interval : 1);
+    requestAnimationFrame(frame);
+  }
+  renderHome(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
