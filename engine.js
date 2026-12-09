@@ -827,7 +827,7 @@
       if (slot !== fi) { const a = D.players[fi], b = D.players[slot]; for (const k of ['x', 'y', 'px', 'py', 'st']) { const v = a[k]; a[k] = b[k]; b[k] = v; } a.yc = b.yc; }
       D.players[slot].off = true; D.stats.reds++;
       this.refreshStam(D);
-      this.emit('red', di, `${D.name} ${role} ${why}! 10명으로 싸웁니다`);
+      this.emit('red', di, `${D.name} ${role} ${why}! ${D.players.filter((p) => !p.off).length}명으로 싸웁니다`);
     }
     resolveSetPiece(pd, ai, di) {
       const bx = this.ball.x, by = this.ball.y;
