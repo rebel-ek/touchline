@@ -199,7 +199,7 @@
   .ticker { flex: none; width: 100%; min-height: 36px; display: flex; align-items: center; gap: var(--s2); padding: 0 var(--s3); border-radius: var(--r-md); background: var(--surface); font-size: var(--fs-sm); color: var(--text-2); text-align: left; }
   .ticker .m { color: var(--text-3); font-weight: 600; font-variant-numeric: tabular-nums; flex: none; }
   .ticker .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ticker.goal .t { color: var(--good); font-weight: 700; } .ticker.tactic .t { color: var(--warn); font-weight: 600; }
+  .ticker.goal .t { color: var(--good); font-weight: 700; } .ticker.tactic .t { color: var(--warn); font-weight: 600; } .ticker.red .t { color: #ff6b76; font-weight: 700; }
   .actionbar { flex: none; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: var(--s2); margin-top: var(--s2); }
   .actionbar button { min-height: 52px; border-radius: var(--r-lg); background: var(--surface-2); font-weight: 700; font-size: var(--fs-md); }
   .actionbar button.main { background: var(--lime); color: var(--navy); }
@@ -227,6 +227,7 @@
   .log .m { color: var(--text-3); font-variant-numeric: tabular-nums; font-weight: 600; }
   .log li.goal { color: var(--good); font-weight: 700; }
   .log li.tactic { color: var(--warn); }
+  .log li.red { color: #ff6b76; font-weight: 700; }
   .log li.mine { color: var(--primary); }
 
   /* 바텀시트 & 모달 */
@@ -685,10 +686,10 @@
       ['슈팅 (유효)', `${h.shots} (${h.onTarget})`, `${a.shots} (${a.onTarget})`, h.shots, a.shots],
       ['기대득점', h.xg.toFixed(2), a.xg.toFixed(2), h.xg, a.xg],
       ['패스 성공률', pct(h.passOk, h.passes) + '%', pct(a.passOk, a.passes) + '%', pct(h.passOk, h.passes), pct(a.passOk, a.passes)],
-      ['코너킥', h.corners, a.corners, h.corners, a.corners],
+      ['코너킥 · 프리킥', `${h.corners} · ${h.freeKicks}`, `${a.corners} · ${a.freeKicks}`, h.corners + h.freeKicks, a.corners + a.freeKicks],
       ['뒷공간 침투 성공', `${h.throughOk}`, `${a.throughOk}`, h.throughOk, a.throughOk],
       ['상대 진영 탈취', h.pressWins, a.pressWins, h.pressWins, a.pressWins],
-      ['반칙 (경고)', `${h.fouls} (${h.yellows})`, `${a.fouls} (${a.yellows})`, h.fouls, a.fouls],
+      ['반칙 (경고·퇴장)', `${h.fouls} (${h.yellows}·${h.reds})`, `${a.fouls} (${a.yellows}·${a.reds})`, h.fouls, a.fouls],
       ['체력', Math.round(m.teams[0].stam * 100) + '%', Math.round(m.teams[1].stam * 100) + '%', m.teams[0].stam, m.teams[1].stam],
     ];
   }
@@ -704,7 +705,7 @@
       ev = Object.assign({}, ev, { text: '상대 벤치에서 선수들에게 새 지시를 전달합니다.' });
     }
     const li = document.createElement('li');
-    li.className = ev.type === 'goal' ? 'goal' : ev.type === 'tactic' ? 'tactic' : ev.type === 'mine' ? 'mine' : '';
+    li.className = ev.type === 'goal' ? 'goal' : ev.type === 'tactic' || ev.type === 'card' || ev.type === 'pen' ? 'tactic' : ev.type === 'red' ? 'red' : ev.type === 'mine' ? 'mine' : '';
     const col = ev.team === HOME ? 'var(--home)' : ev.team === AWAY ? 'var(--away)' : 'var(--text-3)';
     li.innerHTML = `<span class="m">${ev.minute}</span><span><span class="dot" style="background:${col};margin-right:6px"></span>${ev.text}</span>`;
     const log = $('log'); log.prepend(li); while (log.children.length > 150) log.lastChild.remove();
@@ -792,15 +793,25 @@
     }
     const oppRing = lightKit(opp.c1) ? opp.c2 : '#fff';
     for (const ti of [AWAY, HOME]) m.teams[ti].players.forEach((p, i) => {
+      if (p.off) return;
       const pp = prev.players[ti][i], same = pp && pp[2] === p.role;
       const x = same ? pp[0] + (p.x - pp[0]) * e : p.x, y = same ? pp[1] + (p.y - pp[1]) * e : p.y, has = m.poss === ti && m.carrier === i;
       if (ti === HOME) token(sx(y), sy(x), '#2f7cf6', p.role === 'GK' ? '#ffc94d' : '#fff', p.role, '#fff', has, p.role === 'GK' ? null : p.st);
       else token(sx(y), sy(x), opp.c1, p.role === 'GK' ? '#ffc94d' : oppRing, '', '#fff', has);
+      if (p.yc) { ctx.fillStyle = '#ffd400'; ctx.strokeStyle = 'rgba(8,14,26,.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.rect(sx(y) + 13, sy(x) - 31, 12, 17); ctx.fill(); ctx.stroke(); }
     });
     const bx = prev.ball[0] + (m.ball.x - prev.ball[0]) * e, by = prev.ball[1] + (m.ball.y - prev.ball[1]) * e;
     ctx.beginPath(); ctx.ellipse(sx(by) + 2, sy(bx) + 6, 9, 4, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
     ctx.beginPath(); ctx.arc(sx(by), sy(bx), 9, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#0c1729'; ctx.stroke();
+    const rl = m.dead > 0 && RESTART[m.restart];
+    if (rl) { // 경기가 멈춘 이유를 공 옆에 알려 준다
+      ctx.font = '700 30px Pretendard, -apple-system, sans-serif'; const w = ctx.measureText(rl).width + 36;
+      const lx = Math.max(w / 2 + 10, Math.min(1020 - w / 2 - 10, sx(by))), ly = sy(bx) < 110 ? sy(bx) + 62 : sy(bx) - 62;
+      ctx.fillStyle = 'rgba(8,14,26,.86)'; ctx.beginPath(); ctx.roundRect(lx - w / 2, ly - 26, w, 52, 26); ctx.fill();
+      ctx.fillStyle = m.poss === HOME ? '#8fc0ff' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(rl, lx, ly + 1);
+    }
   }
+  const RESTART = { corner: '코너킥', fk: '프리킥', pen: '페널티킥', throw: '스로인', goalkick: '골킥', kickoff: '킥오프', offside: '오프사이드', fkfar: '프리킥' };
   let bannerT = 0;
   function banner(text) { const b = $('banner'); b.textContent = text; b.classList.add('show'); clearTimeout(bannerT); bannerT = setTimeout(() => b.classList.remove('show'), 1400); }
 
@@ -832,6 +843,7 @@
     for (const ev of evs) {
       if (ev.type === 'half' || ev.type === 'end') continue;
       addLog(ev);
+      if (ev.type === 'pen') banner('페널티킥'); if (ev.type === 'red') banner('퇴장');
       if (ev.type === 'goal') { banner(ev.team === HOME ? '골!' : '실점'); if (navigator.vibrate) navigator.vibrate(ev.team === HOME ? [30, 40, 30] : 60); }
     }
     if (evs.some((e) => e.type === 'goal')) state.snap = snapshot(m);
@@ -917,11 +929,11 @@
       <p class="sub-note">지친 선수는 느려지고 공을 잘 뺏겨요. 새 선수는 체력 100%로 들어와요.</p>
       <div class="actions"><button class="btn btn-ghost" data-x>취소</button><button class="btn btn-primary" data-ok disabled>교체할 선수 선택</button></div>`, (s) => {
       const grid = s.querySelector('#subGrid'), ok = s.querySelector('[data-ok]');
-      const order = t.players.map((p, i) => i).sort((a, b) => t.players[a].st - t.players[b].st);
+      const order = t.players.map((p, i) => i).filter((i) => !t.players[i].off).sort((a, b) => t.players[a].st - t.players[b].st);
       order.forEach((i) => {
         const p = t.players[i], b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-pressed', 'false');
         b.setAttribute('aria-label', `${p.role} 체력 ${Math.round(p.st * 100)}%`);
-        b.innerHTML = `<b>${p.role}</b><span class="meter"><i style="width:${Math.round(p.st * 100)}%;background:${stCol(p.st)}"></i></span><span class="pct">${Math.round(p.st * 100)}</span>`;
+        b.innerHTML = `<b>${p.role}${p.yc ? ' <i style="display:inline-block;width:7px;height:10px;background:#ffd400;border-radius:1px;vertical-align:-1px"></i>' : ''}</b><span class="meter"><i style="width:${Math.round(p.st * 100)}%;background:${stCol(p.st)}"></i></span><span class="pct">${Math.round(p.st * 100)}</span>`;
         b.onclick = () => {
           if (picked.has(i)) picked.delete(i); else if (picked.size < t.subs) picked.add(i); else { toast(`남은 교체는 ${t.subs}명이에요`); return; }
           b.setAttribute('aria-pressed', String(picked.has(i)));
